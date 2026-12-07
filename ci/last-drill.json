@@ -1,7 +1,7 @@
 {
-  "trace_id": "trace-drill-567aa999",
+  "trace_id": "trace-drill-2c918ce8",
   "drill_date": "2026-12-07",
-  "generated_at": "2026-12-07T00:56:02+00:00",
+  "generated_at": "2026-12-07T18:52:57+00:00",
   "environment": "github-actions",
   "event_count": 117,
   "chain_ok": true,
@@ -46,12 +46,12 @@
   },
   "chain_anchor": {
     "anchored": true,
-    "trace_id": "trace-drill-567aa999",
+    "trace_id": "trace-drill-2c918ce8",
     "event_count": 117,
-    "head": "90667b661b55c7c174b94d8663463df6cb3cef82453cf0b01fa2eb2eb8357ef9",
-    "signature": "4289bcc0429c70ee0a4af02c5a8b678cb5983df50bdc2b9193c2b8e415980fd8",
+    "head": "ff96991c81691e0f2ad1c35d81dcd649302031036bbba888eb63000151c9300f",
+    "signature": "d055fd09c5dd4857ce58dcbdc2faf4e36e64affca4a5b3b1a9fe697e6e3eed45",
     "key_id": "5c465163df895e4b",
-    "anchored_at": "2026-12-07T00:56:02+00:00",
-    "anchors_total": 1
+    "anchored_at": "2026-12-07T18:52:57+00:00",
+    "anchors_total": 2
   }
 }
