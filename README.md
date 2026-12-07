@@ -22,7 +22,7 @@ Built for the question observability can't answer: *"Prove it happened that way 
 
 **Honest limits:** AgentTrace is not the only tamper-evident agent record, and it never claims to be "first" or "only" — AEVS (Fetch.ai) sells signed receipts for tool calls, OpenBox advertises verifiable audit evidence, and Tracekit is a 2026 open-source tamper-evident intent–reasoning–action auditor. The defensible claim is the specific combination, working in one place: hash chain + signed externally-anchored heads + fenced decision records + redaction at capture + NIST evidence packs from the same verified export, plus a cross-producer drill that re-proves it nightly in CI. No single competitor above ships that whole stack as one runnable system.
 
-**Signing caveat:** on the 2026-12-04 nightly run the chain verified, but its head was *not* signed — `AGENTTRACE_SIGNING_KEY` was not set in that CI environment, and the status file says so. Anchored signing should not be presented as nightly-proven until a run lands with `anchored: true`.
+**Signing status:** that gap closed on 2026-12-06. `AGENTTRACE_SIGNING_KEY` was set as a repository secret and the workflow updated, and the run that night (run #16, 2026-12-07T00:56Z) landed with `anchored: true` — trace `trace-drill-567aa999`, 117 events, key_id `5c465163df895e4b`, first entry in `ci/chain-anchors.jsonl`, and the anchor signature verifies independently against the key. Runs through 2026-12-04 remain honestly recorded as unsigned in their status files.
 
 ## Where it sits
 
