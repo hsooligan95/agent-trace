@@ -1,10 +1,28 @@
 # AgentTrace
 
-**Every agent, every run, every decision, every tool call — one tamper-evident record, keyed by one trace ID that follows the work across agents, with the *why* captured next to the *what*.**
+**Other tools help you watch an agent. AgentTrace helps you prove what an agent did — to someone who doesn't have to trust you.**
 
-AgentTrace is the record layer for an agent fleet: a versioned event schema, one append-only **hash-chained** JSONL store, ingestors for each producer's existing machine-readable output, a verifier that proves the chain intact end-to-end (and names the exact event where it breaks), a query CLI, and a one-page tree/timeline rendered **from the store alone**.
+Langfuse, LangSmith, and Phoenix are security cameras: live traces for debugging, sampled, expiring, stored in an editable database. AgentTrace is the black box and the evidence locker: one trace ID follows work across agents into a single hash-chained, tamper-evident record, with decision records captured at the moment of decision. Flip one byte and verification fails at that exact event. Each night's chain head is signed and anchored outside the store, so rewriting history doesn't verify either.
 
-It exists because of a measured defect: the portfolio's platform Critic found that *no component emitted a shared trace ID*, so no unified timeline was possible. AgentTrace is that missing spine — correlation is **propagated by the producers at runtime**, never reconstructed by the recorder after the fact. Each producer needed at most a small emit-side addition to participate (no logic changes anywhere): canary and gate accept an externally supplied ID; blast-radius already keyed its audit by run ID; factory-floor gained a minimal run-record emitter that fires only when a trace ID is supplied; agent-ledger's sample agent stamps an external ID on its root span so its OTLP spans can join; agent-chaos's report now carries its own run ID and generation time. All six producers emit into the store today.
+Built for the question observability can't answer: *"Prove it happened that way — and prove the record wasn't altered."*
+
+## How this differs from tracing / observability tools
+
+| | Tracing platforms (Langfuse / LangSmith / Phoenix) | AgentTrace |
+|---|---|---|
+| **Purpose** | Debug: watch live, find the break, replay, fix | Prove: produce a record an outsider can verify |
+| **Record integrity** | Normal database rows — editable by anyone with access | Append-only hash chain + signed chain heads anchored in an external log (git history) |
+| **Tamper response** | None — an edited trace looks like a trace | Verification fails at the exact tampered event (drill: byte flip at seq 8, caught at seq 8) |
+| **Decisions** | LLM self-report / reasoning traces, narrated by the model | Decision records emitted only by the computed decision point, carrying the values that decided it; narration is a separate, labeled type and no producer emits it |
+| **Retention** | Sampled, expires on plan limits | Every event, kept — an audit record with holes is not an audit record |
+| **Redaction** | Mostly client-side masking hooks; server-side is an enterprise feature | At capture, before the event is written: secrets/PII scrubbed at ingest, and the scrub itself is recorded (pattern classes + count, never the values) |
+| **Compliance export** | Admin audit logs (who clicked what in the tool) | `ato-in-a-box`: NIST 800-53 / AI RMF evidence packs generated *from the verified trace export* — chain re-verified before any pack is generated, gaps declared explicitly |
+| **Scope** | One framework's agents, instrumented with that vendor's SDK | Cross-framework by construction: one trace ID propagated at runtime across 6 heterogeneous producers (Python + TypeScript, LangGraph + hand-rolled), joined by the producers' own declaration — never reconstructed after the fact |
+| **Cost data** | Built-in token/cost views | Via agent-ledger spans joined into the same trace by the producer's external-ID stamp — the drill's cost line is real ledger accounting for that run |
+
+**Honest limits:** AgentTrace is not the only tamper-evident agent record, and it never claims to be "first" or "only" — AEVS (Fetch.ai) sells signed receipts for tool calls, OpenBox advertises verifiable audit evidence, and Tracekit is a 2026 open-source tamper-evident intent–reasoning–action auditor. The defensible claim is the specific combination, working in one place: hash chain + signed externally-anchored heads + fenced decision records + redaction at capture + NIST evidence packs from the same verified export, plus a cross-producer drill that re-proves it nightly in CI. No single competitor above ships that whole stack as one runnable system.
+
+**Signing caveat:** on the 2026-12-04 nightly run the chain verified, but its head was *not* signed — `AGENTTRACE_SIGNING_KEY` was not set in that CI environment, and the status file says so. Anchored signing should not be presented as nightly-proven until a run lands with `anchored: true`.
 
 ## Where it sits
 
