@@ -67,6 +67,11 @@ jobs:
           node-version: "22"
 
       - name: Run the drill (installs deps, runs drill, re-verifies chain, writes status)
+        env:
+          # F1 fix: signs each night's chain head into ci/chain-anchors.jsonl.
+          # Create once in repo Settings -> Secrets and variables -> Actions.
+          # Without it the drill still runs and records anchored: false.
+          AGENTTRACE_SIGNING_KEY: ${{ secrets.AGENTTRACE_SIGNING_KEY }}
         run: bash agent-trace/ci/run_drill_ci.sh
 
       - name: Upload drill artifacts (store, timeline, full drill log, status)
@@ -77,16 +82,21 @@ jobs:
           path: |
             agent-trace/drill/output/
             agent-trace/ci/last-drill.json
+            agent-trace/ci/chain-anchors.jsonl
           retention-days: 30
           if-no-files-found: warn
 
       - name: Commit the drill status back to the repo
+        # always(): an anchor-verification failure writes no green
+        # status, but its failure record in ci/chain-anchors.jsonl
+        # must still be committed so the failure streak is witnessed.
+        if: always()
         run: |
           set -euo pipefail
           cd agent-trace
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ci/last-drill.json ci/last-drill-timeline.md
+          git add ci/last-drill.json ci/last-drill-timeline.md ci/chain-anchors.jsonl
           if git diff --cached --quiet; then
             echo "status files unchanged; nothing to commit"
             exit 0
