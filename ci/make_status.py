@@ -185,6 +185,28 @@ def main() -> int:
         "chain_anchor": chain_anchor,
     }
 
+    # Ecosystem smoke phase (ci/ecosystem_smoke.py, run by
+    # run_drill_ci.sh just before this script): embed its results
+    # when present. A failing suite still gets its status written --
+    # the failure is witnessed in the repo -- and then turns the
+    # run red via the return code below.
+    smoke_path = Path(args.out_dir) / "ecosystem-smoke.json"
+    smoke_failed = False
+    if smoke_path.exists():
+        smoke = json.loads(smoke_path.read_text(encoding="utf-8"))
+        status["ecosystem_smoke"] = {
+            "generated_at": smoke["generated_at"],
+            "passed": smoke["passed"],
+            "failed": smoke["failed"],
+            "all_pass": smoke["all_pass"],
+            "repos": [
+                {"repo": r["repo"], "check": r["check"],
+                 "status": r["status"], "duration_s": r["duration_s"]}
+                for r in smoke["repos"]
+            ],
+        }
+        smoke_failed = not smoke["all_pass"]
+
     ci_dir.mkdir(parents=True, exist_ok=True)
     (ci_dir / "last-drill.json").write_text(
         json.dumps(status, indent=2) + "\n", encoding="utf-8")
@@ -192,6 +214,10 @@ def main() -> int:
     print(json.dumps(status, indent=2))
     print(f"\nwrote {ci_dir / 'last-drill.json'}")
     print(f"wrote {ci_dir / 'last-drill-timeline.md'}")
+    if smoke_failed:
+        print("ecosystem smoke: at least one repo failed; status "
+              "written, run marked failed", file=sys.stderr)
+        return 1
     return 0
 
 
