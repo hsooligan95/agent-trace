@@ -83,11 +83,15 @@ venv_for "$PORTFOLIO/agent-chaos" "$PORTFOLIO/agent-chaos/.venv/bin/pip" \
 
 log "agent-gate (npm ci + tsc build; dist/ is not committed)"
 GATE="$PORTFOLIO/agent-gate"
-if [ ! -d "$GATE/node_modules" ]; then
-  ( cd "$GATE" && npm ci --no-audit --no-fund )
-fi
-if [ ! -f "$GATE/dist/src/index.js" ]; then
-  ( cd "$GATE" && npm run build )
+# Integrity check, not existence check: a PARTIAL node_modules left by
+# an interrupted local install satisfies `[ -d node_modules ]` but the
+# drill then dies mid-run on a missing module file (seen locally
+# 2026-11-25: zod/v4/core/core.js absent, drill failed at beat 2).
+# npm ci writes node_modules/.package-lock.json only on completion, so
+# require that marker AND the built entry point; otherwise reinstall
+# clean. Fresh CI runners have neither, so CI behavior is unchanged.
+if [ ! -f "$GATE/node_modules/.package-lock.json" ] || [ ! -f "$GATE/dist/src/index.js" ]; then
+  ( cd "$GATE" && npm ci --no-audit --no-fund && npm run build )
 fi
 
 log "platform drill (drill/run_drill.py, unmodified)"
@@ -97,9 +101,19 @@ mkdir -p "$REPO/drill/output"
 OUT_DIR="$(ls -dt "$REPO"/drill/output/trace-drill-* | head -1)"
 echo "drill output: $OUT_DIR"
 
-log "status (cold re-verify of the produced store)"
 ENVIRONMENT="local-simulation"
 [ "${GITHUB_ACTIONS:-false}" = "true" ] && ENVIRONMENT="github-actions"
+
+log "ecosystem smoke (the nine repos outside the drill loop)"
+# Records results into the drill output dir; make_status embeds them
+# into ci/last-drill.json and owns the red/green decision, so a smoke
+# failure must not abort this script before the status is written.
+"$REPO/.venv/bin/python" "$REPO/ci/ecosystem_smoke.py" \
+  --portfolio-dir "$PORTFOLIO" --out "$OUT_DIR/ecosystem-smoke.json" \
+  --environment "$ENVIRONMENT" \
+  || echo "ecosystem smoke reported failures -- make_status records them and fails the run"
+
+log "status (cold re-verify of the produced store)"
 "$REPO/.venv/bin/python" "$REPO/ci/make_status.py" \
   --out-dir "$OUT_DIR" --ci-dir "$REPO/ci" --environment "$ENVIRONMENT"
 
