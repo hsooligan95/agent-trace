@@ -25,6 +25,13 @@ This module adds the missing provenance:
 Plain store.verify() is unchanged: existing histories keep verifying
 exactly as before. Anchored verification is the strict mode the
 nightly drill gates on.
+
+Anchor entries are version 1 for single-trace stores (a `trace_id`)
+and version 2 for multi-trace stores (a sorted `trace_ids` list --
+operational stores such as the swarm pilot's, one trace per unit of
+work). Both versions sign the whole entry the same way, so one log
+can chain v1 and v2 anchors together. See
+ci/MULTITRACE_ANCHOR_SPEC.md.
 """
 
 from __future__ import annotations
@@ -87,6 +94,23 @@ def head_of(path: str | Path) -> tuple[str, int, str]:
 
     Raises ValueError if the store's chain does not verify -- a head
     is only worth signing once the chain beneath it checks out.
+    Single-trace stores only; see store_head() for the multi-trace
+    form.
+    """
+    trace_ids, count, head = store_head(path)
+    if len(trace_ids) != 1:
+        raise ValueError(f"store holds multiple trace IDs: {trace_ids}")
+    return trace_ids[0], count, head
+
+
+def store_head(path: str | Path) -> tuple[list[str], int, str]:
+    """Return (trace_ids, event_count, head_hash) for a store.
+
+    trace_ids is the sorted list of distinct trace IDs in the store
+    (one entry for a single-trace store, many for an operational
+    multi-trace store). Raises ValueError if the store's chain does
+    not verify -- a head is only worth signing once the chain beneath
+    it checks out.
     """
     result = store_mod.verify(path)
     if not result.ok:
@@ -96,10 +120,18 @@ def head_of(path: str | Path) -> tuple[str, int, str]:
     events = store_mod.load_events(path)
     if not events:
         raise ValueError("empty store has no chain head")
-    trace_ids = {e["trace_id"] for e in events}
-    if len(trace_ids) != 1:
-        raise ValueError(f"store holds multiple trace IDs: {sorted(trace_ids)}")
-    return events[0]["trace_id"], len(events), events[-1]["hash"]
+    trace_ids = sorted({e["trace_id"] for e in events})
+    return trace_ids, len(events), events[-1]["hash"]
+
+
+def _anchor_scope(entry: dict) -> list[str] | None:
+    """The trace scope an anchor entry covers: [trace_id] for a
+    version 1 entry, its trace_ids list for version 2, else None."""
+    if entry.get("version") == 2:
+        ids = entry.get("trace_ids")
+        return sorted(ids) if isinstance(ids, list) else None
+    trace_id = entry.get("trace_id")
+    return [trace_id] if trace_id else None
 
 
 def load_anchor_entries(path: str | Path) -> list[dict]:
@@ -160,11 +192,10 @@ def anchor_store(store_path: str | Path, anchors_path: str | Path,
     if not log_result.ok:
         raise ValueError(f"refusing to anchor: anchor log fails "
                          f"verification ({log_result.detail})")
-    trace_id, count, head = head_of(store_path)
+    trace_ids, count, head = store_head(store_path)
     entry = {
         "kind": "anchor",
-        "version": 1,
-        "trace_id": trace_id,
+        "version": 1 if len(trace_ids) == 1 else 2,
         "event_count": count,
         "head": head,
         "anchored_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -173,6 +204,10 @@ def anchor_store(store_path: str | Path, anchors_path: str | Path,
             log_result.last_good_anchor["signature"] if log_result.last_good_anchor else None,
         "key_id": key_id(key),
     }
+    if len(trace_ids) == 1:
+        entry["trace_id"] = trace_ids[0]
+    else:
+        entry["trace_ids"] = trace_ids
     entry["signature"] = _sign(key, _signature_payload(entry))
     anchors_path = Path(anchors_path)
     anchors_path.parent.mkdir(parents=True, exist_ok=True)
@@ -228,29 +263,37 @@ def verify_against_anchors(store_path: str | Path,
         return AnchorResult(False, f"anchor log: {log_result.detail}",
                             log_result.anchors_checked,
                             log_result.last_good_anchor)
-    trace_id, count, head = head_of(store_path)
+    trace_ids, count, head = store_head(store_path)
     events = store_mod.load_events(store_path)
     for entry in load_anchor_entries(anchors_path):
-        if entry.get("kind") != "anchor" or entry["trace_id"] != trace_id:
+        if entry.get("kind") != "anchor":
             continue
-        if entry["head"] == head and entry["event_count"] == count:
+        scope = _anchor_scope(entry)
+        if scope is None:
+            continue
+        if scope == trace_ids and entry["head"] == head and \
+                entry["event_count"] == count:
             return AnchorResult(
                 True,
                 f"chain intact and head anchored "
                 f"({count} events, head {head[:16]}..., "
                 f"anchored {entry['anchored_at']})",
                 log_result.anchors_checked, entry)
-        if count > entry["event_count"] and \
-                events[entry["event_count"] - 1]["hash"] == entry["head"]:
-            return AnchorResult(
-                False,
-                f"store extends the anchored head by "
-                f"{count - entry['event_count']} event(s); the extension "
-                f"is not anchored yet",
-                log_result.anchors_checked, entry)
+        if count > entry["event_count"]:
+            prefix = events[:entry["event_count"]]
+            if prefix and prefix[-1]["hash"] == entry["head"] and \
+                    sorted({e["trace_id"] for e in prefix}) == scope:
+                return AnchorResult(
+                    False,
+                    f"store extends the anchored head by "
+                    f"{count - entry['event_count']} event(s); the extension "
+                    f"is not anchored yet",
+                    log_result.anchors_checked, entry)
+    scope_desc = (f"trace {trace_ids[0]}" if len(trace_ids) == 1
+                  else f"{len(trace_ids)} traces")
     return AnchorResult(
         False,
         f"no anchor matches this store's head "
-        f"(trace {trace_id}, {count} events, head {head[:16]}...): "
+        f"({scope_desc}, {count} events, head {head[:16]}...): "
         f"the history was rewritten or never anchored",
         log_result.anchors_checked, log_result.last_good_anchor)

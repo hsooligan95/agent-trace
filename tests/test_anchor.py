@@ -154,6 +154,76 @@ def test_short_key_rejected(tmp_path, monkeypatch):
         anchor.key_from_env()
 
 
+def _multi_trace_store(tmp_path, name="multi.jsonl"):
+    path = tmp_path / name
+    store.append_events(path, _events(3, trace_id="trace-a"))
+    store.append_events(path, _events(2, trace_id="trace-b"))
+    return path
+
+
+def test_multi_trace_anchor_roundtrip_verifies(tmp_path):
+    path = _multi_trace_store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    entry = anchor.anchor_store(path, anchors, KEY, environment="test")
+    assert entry["version"] == 2
+    assert entry["trace_ids"] == ["trace-a", "trace-b"]
+    assert entry["event_count"] == 5
+    result = anchor.verify_against_anchors(path, anchors, KEY)
+    assert result.ok
+    log = anchor.verify_anchor_log(anchors, KEY)
+    assert log.ok and log.anchors_checked == 1
+
+
+def test_multi_trace_full_rewrite_fails_anchored_verification(tmp_path):
+    path = _multi_trace_store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, KEY)
+    entries = store.load_events(path)
+    entries[3]["payload"]["i"] = 424242  # rewrite in the second trace
+    evil = tmp_path / "evil.jsonl"
+    _write(evil, _rechain(entries))
+    assert store.verify(evil).ok  # plain chain check is still fooled
+    result = anchor.verify_against_anchors(evil, anchors, KEY)
+    assert not result.ok
+    assert "no anchor matches" in result.detail
+
+
+def test_multi_trace_extension_is_not_verified(tmp_path):
+    path = _multi_trace_store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, KEY)
+    store.append_events(path, _events(1, trace_id="trace-a"))  # growth
+    result = anchor.verify_against_anchors(path, anchors, KEY)
+    assert not result.ok
+    assert "extends the anchored head" in result.detail
+
+
+def test_new_trace_after_anchor_does_not_silently_verify(tmp_path):
+    path = _multi_trace_store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, KEY)
+    store.append_events(path, _events(1, trace_id="trace-c"))  # new trace
+    result = anchor.verify_against_anchors(path, anchors, KEY)
+    assert not result.ok
+    assert "extends the anchored head" in result.detail
+
+
+def test_mixed_v1_v2_anchor_log_chains(tmp_path):
+    single = tmp_path / "single.jsonl"
+    store.append_events(single, _events())
+    anchors = tmp_path / "anchors.jsonl"
+    first = anchor.anchor_store(single, anchors, KEY, environment="test")
+    assert first["version"] == 1 and first["trace_id"] == "trace-anchor"
+    multi = _multi_trace_store(tmp_path)
+    second = anchor.anchor_store(multi, anchors, KEY, environment="test")
+    assert second["version"] == 2
+    assert second["prev_anchor_signature"] == first["signature"]
+    log = anchor.verify_anchor_log(anchors, KEY)
+    assert log.ok and log.anchors_checked == 2
+    assert anchor.verify_against_anchors(single, anchors, KEY).ok
+    assert anchor.verify_against_anchors(multi, anchors, KEY).ok
+
+
 def test_failure_streak_counts_and_resets(tmp_path):
     anchors = tmp_path / "anchors.jsonl"
     assert anchor.append_failure_record(anchors, "boom", None) == 1
