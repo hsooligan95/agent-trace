@@ -208,6 +208,30 @@ def test_new_trace_after_anchor_does_not_silently_verify(tmp_path):
     assert "extends the anchored head" in result.detail
 
 
+def test_reanchor_after_growth_verifies_single_trace(tmp_path):
+    # Regression: with two anchors in the log, the verifier must find
+    # the newer exact match instead of reporting the older anchor's
+    # "extends" result first.
+    path = tmp_path / "store.jsonl"
+    store.append_events(path, _events())
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, KEY)
+    store.append_events(path, _events(2))  # legitimate growth
+    anchor.anchor_store(path, anchors, KEY)  # re-anchor the new head
+    result = anchor.verify_against_anchors(path, anchors, KEY)
+    assert result.ok
+
+
+def test_reanchor_after_growth_verifies_multi_trace(tmp_path):
+    path = _multi_trace_store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, KEY)
+    store.append_events(path, _events(1, trace_id="trace-b"))  # growth
+    anchor.anchor_store(path, anchors, KEY)
+    result = anchor.verify_against_anchors(path, anchors, KEY)
+    assert result.ok
+
+
 def test_mixed_v1_v2_anchor_log_chains(tmp_path):
     single = tmp_path / "single.jsonl"
     store.append_events(single, _events())

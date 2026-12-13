@@ -265,13 +265,16 @@ def verify_against_anchors(store_path: str | Path,
                             log_result.last_good_anchor)
     trace_ids, count, head = store_head(store_path)
     events = store_mod.load_events(store_path)
-    for entry in load_anchor_entries(anchors_path):
-        if entry.get("kind") != "anchor":
-            continue
-        scope = _anchor_scope(entry)
-        if scope is None:
-            continue
-        if scope == trace_ids and entry["head"] == head and \
+    entries = [e for e in load_anchor_entries(anchors_path)
+               if e.get("kind") == "anchor" and _anchor_scope(e) is not None]
+    # Pass 1: an exact head match anywhere in the log verifies. This
+    # must scan the WHOLE log before the extension check below: a
+    # store anchored repeatedly (the operational case) has older
+    # anchors whose heads are prefixes of the current store, and
+    # returning "extends" for the first of those would mask the newer
+    # exact-match anchor behind it.
+    for entry in entries:
+        if _anchor_scope(entry) == trace_ids and entry["head"] == head and \
                 entry["event_count"] == count:
             return AnchorResult(
                 True,
@@ -279,10 +282,13 @@ def verify_against_anchors(store_path: str | Path,
                 f"({count} events, head {head[:16]}..., "
                 f"anchored {entry['anchored_at']})",
                 log_result.anchors_checked, entry)
+    # Pass 2: no exact match -- is the store an unanchored extension
+    # of some anchored prefix?
+    for entry in entries:
         if count > entry["event_count"]:
             prefix = events[:entry["event_count"]]
             if prefix and prefix[-1]["hash"] == entry["head"] and \
-                    sorted({e["trace_id"] for e in prefix}) == scope:
+                    sorted({e["trace_id"] for e in prefix}) == _anchor_scope(entry):
                 return AnchorResult(
                     False,
                     f"store extends the anchored head by "
