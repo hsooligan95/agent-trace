@@ -132,8 +132,9 @@ python -m dashboard.server --store <store.jsonl>   # read-only, :8765
 - The package is used from a checkout in the demo above
   (`PYTHONPATH=<agent-trace checkout>`); there is no published
   pip install yet.
-- The wrapper captures stdout only with `--capture-output`, and caps
-  it at 500 lines; stderr is inherited, not recorded.
+- The wrapper captures stdout only with `--capture-output`; every
+  line is recorded as an event, with no cap. stderr is inherited,
+  not recorded.
 - Drop-file events written concurrently by several processes of one
   project are ingested in file order, not true time order.
 - Two dashboard/incident tests read generated fixture stores under
