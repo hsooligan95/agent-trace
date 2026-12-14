@@ -19,7 +19,8 @@ What it does:
      log files; full AgentTrace events are kept as-is, any other JSON
      object is wrapped as an ``external_event``, plain text lines as
      ``log_line``) and the command's own stdout (--capture-output, one
-     ``stdout_line`` event per line, capped),
+     ``stdout_line`` event per line, captured in full -- a run's output
+     is evidence, so it is never truncated, silently or otherwise),
   5. appends ``run_finished`` with the exit code and duration, verifies
      the chain, prints the trace ID, and exits with the command's own
      exit code.
@@ -44,8 +45,6 @@ from pathlib import Path
 from . import ingest as ingest_mod
 from . import store as store_mod
 from .schema import new_event
-
-MAX_STDOUT_EVENTS = 500
 
 
 def _now() -> str:
@@ -139,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         events = _wrap_jsonl(Path(extra), trace_id, args.source)
         appended += store_mod.append_events(store_path, events)
     if args.capture_output and proc.stdout:
-        lines = proc.stdout.splitlines()[:MAX_STDOUT_EVENTS]
+        lines = proc.stdout.splitlines()
         events = ingest_mod._finish([new_event(
             trace_id=trace_id, ts=_now(), source=args.source, agent=args.source,
             type="stdout_line", payload={"line": line}) for line in lines])
