@@ -82,6 +82,29 @@ def test_wrapper_runs_any_command_as_traced_run(tmp_path):
     assert finished["payload"]["duration_s"] >= 0
 
 
+def test_wrapper_captures_stdout_in_full_beyond_500_lines(tmp_path):
+    # Regression: --capture-output once sliced stdout at 500 lines and
+    # dropped the rest silently. A run's output is evidence: every
+    # line must land in the store, including line 501 and beyond.
+    target = tmp_path / "store.jsonl"
+    child = "for i in range(1, 651): print(f'line-{i}')"
+    proc = subprocess.run(
+        [sys.executable, "-m", "agenttrace.run",
+         "--store", str(target), "--source", "chatty",
+         "--capture-output", "--",
+         sys.executable, "-c", child],
+        capture_output=True, text=True,
+        cwd=Path(__file__).resolve().parent.parent)
+    assert proc.returncode == 0, proc.stderr
+    assert store.verify(target).ok
+    lines = [e["payload"]["line"] for e in store.load_events(target)
+             if e["type"] == "stdout_line"]
+    assert len(lines) == 650
+    assert lines[0] == "line-1"
+    assert lines[500] == "line-501"
+    assert lines[-1] == "line-650"
+
+
 def test_wrapper_propagates_child_exit_code(tmp_path):
     target = tmp_path / "store.jsonl"
     proc = subprocess.run(
