@@ -32,6 +32,11 @@ operational stores such as the swarm pilot's, one trace per unit of
 work). Both versions sign the whole entry the same way, so one log
 can chain v1 and v2 anchors together. See
 ci/MULTITRACE_ANCHOR_SPEC.md.
+
+Version 3 entries sign with Ed25519 instead of HMAC: the public key
+travels in the entry and anyone can verify without a shared secret
+(an assessor pins the key fingerprint out-of-band). One log may mix
+all three versions. See ci/ASYMMETRIC_ANCHOR_SPEC.md.
 """
 
 from __future__ import annotations
@@ -94,6 +99,95 @@ def _sign(key: str, payload: dict) -> str:
     return hmac.new(key.encode(), msg, hashlib.sha256).hexdigest()
 
 
+# ------------------------------------------------------------------
+# Ed25519 (version 3 entries): public-key signatures an assessor can
+# verify with no shared secret. The `cryptography` package is an
+# optional dependency (agenttrace[signing]); imports are lazy so the
+# HMAC path stays stdlib-only.
+
+def _ed25519():
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PrivateKey, Ed25519PublicKey)
+    except ImportError as exc:
+        raise ValueError(
+            "Ed25519 signing needs the 'cryptography' package — "
+            "install it with: pip install \"agenttrace[signing]\"") from exc
+    return Ed25519PrivateKey, Ed25519PublicKey
+
+
+def generate_ed25519_key():
+    """A fresh Ed25519 private key object."""
+    Ed25519PrivateKey, _ = _ed25519()
+    return Ed25519PrivateKey.generate()
+
+
+def save_ed25519_key(private_key, path) -> Path:
+    """Write the private key as PKCS8 PEM, mode 600. Refuses to
+    overwrite an existing key file."""
+    from cryptography.hazmat.primitives import serialization
+    path = Path(path)
+    if path.exists():
+        raise ValueError(f"refusing to overwrite existing key: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pem = private_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption())
+    path.write_bytes(pem)
+    path.chmod(0o600)
+    return path
+
+
+def load_ed25519_key(path):
+    """Load an Ed25519 private key from a PKCS8 PEM file, or None
+    when the file does not exist."""
+    from cryptography.hazmat.primitives import serialization
+    path = Path(path)
+    if not path.exists():
+        return None
+    key = serialization.load_pem_private_key(path.read_bytes(), password=None)
+    Ed25519PrivateKey, _ = _ed25519()
+    if not isinstance(key, Ed25519PrivateKey):
+        raise ValueError(f"{path} does not hold an Ed25519 private key")
+    return key
+
+
+def ed25519_public_b64(private_key) -> str:
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    raw = private_key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return base64.b64encode(raw).decode()
+
+
+def ed25519_key_id(private_key) -> str:
+    """Fingerprint of the public key: first 16 hex of its sha256.
+    This is the value an assessor pins out-of-band."""
+    import base64
+    raw = base64.b64decode(ed25519_public_b64(private_key))
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def _sign_ed25519(private_key, payload: dict) -> str:
+    import base64
+    msg = store_mod.canonical(payload).encode()
+    return base64.b64encode(private_key.sign(msg)).decode()
+
+
+def _verify_ed25519(public_b64: str, signature_b64: str, payload: dict) -> bool:
+    import base64
+    from cryptography.exceptions import InvalidSignature
+    _, Ed25519PublicKey = _ed25519()
+    try:
+        public = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_b64))
+        public.verify(base64.b64decode(signature_b64),
+                      store_mod.canonical(payload).encode())
+    except (InvalidSignature, ValueError):
+        return False
+    return True
+
+
 def _signature_payload(entry: dict) -> dict:
     return {k: v for k, v in entry.items() if k != "signature"}
 
@@ -135,10 +229,11 @@ def store_head(path: str | Path) -> tuple[list[str], int, str]:
 
 def _anchor_scope(entry: dict) -> list[str] | None:
     """The trace scope an anchor entry covers: [trace_id] for a
-    version 1 entry, its trace_ids list for version 2, else None."""
-    if entry.get("version") == 2:
-        ids = entry.get("trace_ids")
-        return sorted(ids) if isinstance(ids, list) else None
+    single-trace entry (v1, or v3 single-trace), its trace_ids list
+    for a multi-trace entry (v2, or v3 multi-trace), else None."""
+    ids = entry.get("trace_ids")
+    if isinstance(ids, list):
+        return sorted(ids)
     trace_id = entry.get("trace_id")
     return [trace_id] if trace_id else None
 
@@ -154,11 +249,15 @@ def load_anchor_entries(path: str | Path) -> list[dict]:
     return entries
 
 
-def verify_anchor_log(path: str | Path, key: str) -> AnchorResult:
+def verify_anchor_log(path: str | Path, key: str | None = None) -> AnchorResult:
     """Verify every anchor signature and the log's internal chaining.
 
-    Failure records (kind=anchor_verification_failure) carry no
-    signature and are skipped here; count_failure_streak() reads them.
+    Per-entry dispatch: Ed25519 entries (v3) verify with the public
+    key embedded in the entry — no secret needed. HMAC entries
+    (v1/v2) need `key`; without it verification stops at the first
+    HMAC entry with a "needs the signing key" detail. Failure
+    records (kind=anchor_verification_failure) carry no signature
+    and are skipped here; count_failure_streak() reads them.
     """
     entries = load_anchor_entries(path)
     prev_sig = None
@@ -167,23 +266,49 @@ def verify_anchor_log(path: str | Path, key: str) -> AnchorResult:
     for i, entry in enumerate(entries, start=1):
         if entry.get("kind") != "anchor":
             continue
-        if entry.get("key_id") != key_id(key):
-            return AnchorResult(
-                False,
-                f"anchor #{i} was signed under a different key "
-                f"(key_id {entry.get('key_id')})",
-                checked, last_good)
         if entry.get("prev_anchor_signature") != prev_sig:
             return AnchorResult(
                 False,
                 f"anchor #{i} does not chain to the previous anchor "
                 f"(an earlier anchor was edited or deleted)",
                 checked, last_good)
-        expected = _sign(key, _signature_payload(entry))
-        if not hmac.compare_digest(expected, entry.get("signature", "")):
-            return AnchorResult(
-                False, f"anchor #{i} signature mismatch "
-                       f"(anchor record was altered)", checked, last_good)
+        if entry.get("sig_alg") == "ed25519":
+            import base64
+            public_b64 = entry.get("public_key", "")
+            try:
+                fingerprint = hashlib.sha256(
+                    base64.b64decode(public_b64)).hexdigest()[:16]
+            except ValueError:
+                fingerprint = ""
+            if entry.get("key_id") != fingerprint:
+                return AnchorResult(
+                    False,
+                    f"anchor #{i} key_id does not match its public key "
+                    f"(the key in the record was substituted)",
+                    checked, last_good)
+            if not _verify_ed25519(public_b64, entry.get("signature", ""),
+                                   _signature_payload(entry)):
+                return AnchorResult(
+                    False, f"anchor #{i} signature mismatch "
+                           f"(anchor record was altered)", checked, last_good)
+        else:
+            if key is None:
+                return AnchorResult(
+                    False,
+                    f"anchor #{i} is HMAC-signed and needs the signing "
+                    f"key to verify (key_id {entry.get('key_id')})",
+                    checked, last_good)
+            if entry.get("key_id") != key_id(key):
+                return AnchorResult(
+                    False,
+                    f"anchor #{i} was signed under a different key "
+                    f"(key_id {entry.get('key_id')})",
+                    checked, last_good)
+            expected = _sign(key, _signature_payload(entry))
+            if not hmac.compare_digest(expected, entry.get("signature", "")):
+                return AnchorResult(
+                    False, f"anchor #{i} signature mismatch "
+                           f"(anchor record was altered)", checked, last_good)
         prev_sig = entry["signature"]
         last_good = entry
         checked += 1
@@ -191,12 +316,24 @@ def verify_anchor_log(path: str | Path, key: str) -> AnchorResult:
 
 
 def anchor_store(store_path: str | Path, anchors_path: str | Path,
-                 key: str, *, environment: str = "") -> dict:
+                 key: str | None = None, *, environment: str = "",
+                 alg: str = "hmac", ed25519_key=None) -> dict:
     """Sign the store's current head and append it to the anchor log.
+
+    alg="hmac" (default) signs with the shared secret `key`, exactly
+    as before. alg="ed25519" signs with `ed25519_key` (a private key
+    object from generate/load_ed25519_key) and writes a version 3
+    entry carrying the public key, verifiable by anyone.
 
     Refuses to anchor on top of a log that does not itself verify:
     extending a tampered log would launder the tampering.
     """
+    if alg == "ed25519" and ed25519_key is None:
+        raise ValueError("alg='ed25519' needs an Ed25519 private key")
+    if alg == "hmac" and key is None:
+        raise ValueError("alg='hmac' needs the signing key")
+    if alg not in ("hmac", "ed25519"):
+        raise ValueError(f"unknown signing algorithm: {alg}")
     log_result = verify_anchor_log(anchors_path, key)
     if not log_result.ok:
         raise ValueError(f"refusing to anchor: anchor log fails "
@@ -204,20 +341,25 @@ def anchor_store(store_path: str | Path, anchors_path: str | Path,
     trace_ids, count, head = store_head(store_path)
     entry = {
         "kind": "anchor",
-        "version": 1 if len(trace_ids) == 1 else 2,
+        "version": (1 if len(trace_ids) == 1 else 2) if alg == "hmac" else 3,
         "event_count": count,
         "head": head,
         "anchored_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "environment": environment,
         "prev_anchor_signature":
             log_result.last_good_anchor["signature"] if log_result.last_good_anchor else None,
-        "key_id": key_id(key),
+        "key_id": key_id(key) if alg == "hmac" else ed25519_key_id(ed25519_key),
     }
+    if alg == "ed25519":
+        entry["sig_alg"] = "ed25519"
+        entry["public_key"] = ed25519_public_b64(ed25519_key)
     if len(trace_ids) == 1:
         entry["trace_id"] = trace_ids[0]
     else:
         entry["trace_ids"] = trace_ids
-    entry["signature"] = _sign(key, _signature_payload(entry))
+    entry["signature"] = (_sign(key, _signature_payload(entry))
+                          if alg == "hmac"
+                          else _sign_ed25519(ed25519_key, _signature_payload(entry)))
     anchors_path = Path(anchors_path)
     anchors_path.parent.mkdir(parents=True, exist_ok=True)
     with anchors_path.open("a", encoding="utf-8") as fh:
@@ -254,7 +396,7 @@ def count_failure_streak(anchors_path: str | Path) -> int:
 
 def verify_against_anchors(store_path: str | Path,
                            anchors_path: str | Path,
-                           key: str) -> AnchorResult:
+                           key: str | None = None) -> AnchorResult:
     """Strict verification: chain + signed head vs the anchor log.
 
     Fails when the chain is broken, the anchor log does not verify,

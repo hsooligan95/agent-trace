@@ -1,6 +1,6 @@
 """AgentTrace CLI: setup / demo / dashboard / ingest / verify / anchor /
-query / render / replay / diff. Run with no command for a plain-language
-home screen.
+witness / query / render / replay / diff. Run with no command for a
+plain-language home screen.
 
 Exit codes: 0 = success (for verify: chain intact); 1 = verification
 failed (broken at the reported seq); 2 = usage or schema error --
@@ -33,8 +33,8 @@ INGESTORS = {
 }
 
 
-COMMANDS = ("setup", "demo", "dashboard", "verify", "anchor", "ingest",
-            "query", "render", "replay", "diff")
+COMMANDS = ("setup", "demo", "dashboard", "verify", "anchor", "witness",
+            "ingest", "query", "render", "replay", "diff")
 
 
 class FriendlyParser(argparse.ArgumentParser):
@@ -134,31 +134,78 @@ def cmd_verify(args) -> int:
         return 0
     # Strict mode (Red Team F1): the chain alone proves consistency,
     # not provenance -- check the signed head against the anchor log.
+    # The HMAC key is optional now: Ed25519 anchors verify with the
+    # public key in the record, no secret anywhere.
     from . import anchor as anchor_mod
     try:
         key = anchor_mod.key_from_env()
-    except ValueError as exc:
-        print(f"anchored verification unavailable: {exc}", file=sys.stderr)
-        return 2
+    except ValueError:
+        key = None
     anchored = anchor_mod.verify_against_anchors(args.store, args.anchors, key)
     if anchored.ok:
         print(f"Anchor OK — {anchored.detail}")
         return 0
+    if key is None and "needs the signing key" in anchored.detail:
+        print(f"anchored verification unavailable: {anchored.detail}",
+              file=sys.stderr)
+        return 2
     print(f"Anchor FAILED — {anchored.detail}")
     return 1
+
+
+def _hmac_key_or_none(anchor_mod):
+    try:
+        return anchor_mod.key_from_env()
+    except ValueError:
+        return None
 
 
 def cmd_anchor(args) -> int:
     from . import anchor as anchor_mod
     try:
-        key = anchor_mod.key_from_env()
+        alg = args.alg
+        ed_key = None
+        if alg in ("auto", "ed25519"):
+            ed_key = anchor_mod.load_ed25519_key(config_mod.ed25519_key_path())
+            if ed_key is None and alg == "ed25519":
+                print("cannot anchor: no Ed25519 key found — run "
+                      "`agenttrace setup` to create one", file=sys.stderr)
+                return 2
+            alg = "ed25519" if ed_key is not None else "hmac"
+        key = _hmac_key_or_none(anchor_mod)
+        if alg == "hmac" and key is None:
+            print("cannot anchor: no signing key — run `agenttrace setup` "
+                  "or set AGENTTRACE_SIGNING_KEY", file=sys.stderr)
+            return 2
         entry = anchor_mod.anchor_store(
-            args.store, args.anchors, key, environment=args.environment or "")
+            args.store, args.anchors, key, environment=args.environment or "",
+            alg=alg, ed25519_key=ed_key)
     except ValueError as exc:
         print(f"cannot anchor: {exc}", file=sys.stderr)
         return 2
     print(f"anchored {entry['event_count']} events, head {entry['head'][:16]}... "
-          f"signature {entry['signature'][:16]}... -> {args.anchors}")
+          f"signature {entry['signature'][:16]}... ({alg}) -> {args.anchors}")
+    return 0
+
+
+def cmd_witness(args) -> int:
+    from . import anchor as anchor_mod
+    from . import witness as witness_mod
+    out = args.out or str(Path(args.anchors).with_suffix(".witness.jsonl"))
+    key = _hmac_key_or_none(anchor_mod)
+    try:
+        if args.verify:
+            ok, detail = witness_mod.verify_witness(args.anchors, out, key)
+            print(f"Witness {'OK' if ok else 'FAILED'} — {detail}")
+            return 0 if ok else 1
+        record = witness_mod.witness_latest(args.anchors, out, key)
+    except ValueError as exc:
+        print(f"cannot witness: {exc}", file=sys.stderr)
+        return 2
+    print(f"witnessed anchor for {record['event_count']} events "
+          f"(digest {record['anchor_digest'][:16]}...) -> {out}")
+    print("publish that witness file somewhere public (a public repo, a "
+          "web page) — that is what makes the history un-rewritable.")
     return 0
 
 
@@ -268,7 +315,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
     p.add_argument("--anchors",
                    help="anchor log to also check the signed chain head "
-                        "against (strict mode; needs AGENTTRACE_SIGNING_KEY)")
+                        "against (strict mode; Ed25519 anchors need no "
+                        "key, HMAC anchors use the saved/env signing key)")
     p.set_defaults(func=cmd_verify)
 
     p = sub.add_parser("anchor", help="sign the store's chain head and "
@@ -279,7 +327,21 @@ def main(argv: list[str] | None = None) -> int:
                         "the path saved by `agenttrace setup`)")
     p.add_argument("--environment",
                    help="where this anchor was taken (ci / local / ...)")
+    p.add_argument("--alg", choices=("auto", "hmac", "ed25519"),
+                   default="auto",
+                   help="signature algorithm (auto: Ed25519 when its key "
+                        "exists — anyone can verify those; else HMAC)")
     p.set_defaults(func=cmd_anchor)
+
+    p = sub.add_parser("witness", help="record the latest anchor's digest "
+                                       "in the public witness log (or check it)")
+    p.add_argument("--anchors",
+                   help="anchor log (default: the path saved by setup)")
+    p.add_argument("--out", help="witness log (default: <anchors>.witness.jsonl)")
+    p.add_argument("--verify", action="store_true",
+                   help="check the witness log against the anchor log "
+                        "instead of appending")
+    p.set_defaults(func=cmd_witness)
 
     p = sub.add_parser("query", help="query events in a store")
     p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
@@ -357,6 +419,11 @@ def main(argv: list[str] | None = None) -> int:
                          "`agenttrace setup` first, or pass --anchors")
     if getattr(args, "command", None) == "verify" and not args.anchors:
         args.anchors = config_mod.default_anchors()
+    if getattr(args, "command", None) == "witness" and not args.anchors:
+        args.anchors = config_mod.default_anchors()
+        if not args.anchors:
+            parser.error("no anchor log given and none saved — run "
+                         "`agenttrace setup` first, or pass --anchors")
     try:
         return args.func(args)
     except SchemaError as exc:

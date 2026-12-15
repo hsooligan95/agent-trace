@@ -67,6 +67,30 @@ def starter_events(trace_id: str, source: str = "starter") -> list[dict]:
     ]
 
 
+def _ensure_ed25519_key(say):
+    """Create (or load) the Ed25519 keypair and report its public
+    fingerprint. Returns the private key object, or None when the
+    optional 'cryptography' package is unavailable — setup then
+    continues with HMAC only and says so."""
+    try:
+        existing = anchor_mod.load_ed25519_key(config_mod.ed25519_key_path())
+        if existing is not None:
+            say(f"  public-key signing: found at {config_mod.ed25519_key_path()} "
+                f"(fingerprint {anchor_mod.ed25519_key_id(existing)})")
+            return existing
+        private = anchor_mod.generate_ed25519_key()
+        anchor_mod.save_ed25519_key(private, config_mod.ed25519_key_path())
+    except ValueError as exc:
+        say(f"  public-key signing unavailable: {exc}")
+        say("  (anchors will use the shared-secret key instead)")
+        return None
+    say(f"  public-key signing: created at {config_mod.ed25519_key_path()}")
+    say(f"  your public fingerprint: {anchor_mod.ed25519_key_id(private)} — "
+        "publish this; anyone can check your anchors against it, "
+        "no secret needed.")
+    return private
+
+
 def ensure_key() -> tuple[Path, bool]:
     """Return (key_path, created). Never overwrites an existing key."""
     path = config_mod.key_path()
@@ -99,12 +123,14 @@ def run_setup(ask=input, say=print, *, yes: bool = False,
     if anchors:
         anchors = str(Path(anchors).expanduser().resolve())
     config = {"store": store, "environment": environment}
+    ed_key = None
     if signing:
         config["anchors"] = anchors
         key_file, created = ensure_key()
         key = key_file.read_text(encoding="utf-8").strip()
         say(f"  signing key: {'created' if created else 'found'} at {key_file} "
             f"(id {anchor_mod.key_id(key)}) — keep this file private.")
+        ed_key = _ensure_ed25519_key(say)
     store_path = Path(store)
     if not store_path.exists():
         trace_id = f"trace-starter-{secrets.token_hex(4)}"
@@ -115,16 +141,22 @@ def run_setup(ask=input, say=print, *, yes: bool = False,
             f"({store_mod.verify(store_path).count} events).")
     if signing:
         key = config_mod.key_path().read_text(encoding="utf-8").strip()
-        entry = anchor_mod.anchor_store(store_path, anchors, key,
-                                        environment=environment)
+        entry = anchor_mod.anchor_store(
+            store_path, anchors, key, environment=environment,
+            alg="ed25519" if ed_key is not None else "hmac",
+            ed25519_key=ed_key)
         say(f"  signed the current head: {entry['event_count']} events "
-            f"anchored in {anchors}.")
+            f"anchored in {anchors} "
+            f"({'public-key' if ed_key is not None else 'shared-secret'} "
+            f"signature).")
     config_mod.save_config(config)
     say(f"\nSaved your settings to {config_mod.config_path()}.")
     say("From now on these just work, no paths to remember:")
     say("  agenttrace verify     — check the record is intact")
     if signing:
         say("  agenttrace anchor     — sign the latest state of the record")
+        say("  agenttrace witness    — record the anchor in the public "
+            "witness log")
     say("  agenttrace demo       — a 60-second tour of what this does")
     say("  agenttrace dashboard  — the visual view (read-only)")
     return 0

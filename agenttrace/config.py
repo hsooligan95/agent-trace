@@ -30,6 +30,10 @@ def key_path() -> Path:
     return home() / "signing-key"
 
 
+def ed25519_key_path() -> Path:
+    return home() / "signing-key-ed25519.pem"
+
+
 def load_config() -> dict:
     path = config_path()
     if not path.exists():

@@ -128,6 +128,8 @@ A hash chain alone proves *internal consistency*, not provenance: anyone who can
 - **The chain head is signed.** Each night's head (trace ID + event count + head hash) is signed with HMAC-SHA256 under a key that lives outside the trace data — the `AGENTTRACE_SIGNING_KEY` repository secret in CI, an environment variable locally. Store writers never hold the key, so a rewritten history cannot mint a valid signature for its new head. (Symmetric by design at this scale: the verifier in CI holds the key; the writers of the store do not. The key itself never appears in the repo, the store, or the log — only a short fingerprint of it.)
 - **The signed head is anchored externally.** Signed heads are appended to `ci/chain-anchors.jsonl`, committed back by the workflow, so git history witnesses them. Each anchor also signs the previous anchor's signature, chaining the log itself: editing or deleting a past anchor breaks every later signature. Rewriting the trace history cannot rewrite the anchor without also rewriting the repo's witnessed history.
 - **Multi-trace stores anchor too.** The drill store holds one trace, but operational stores hold many (the swarm pilot store: one trace per unit of work). Version 2 anchor entries sign the store's full sorted trace-ID list with its head, and version 1 and 2 entries chain in the same log — so a real multi-trace history gets the same provenance as the drill's. See `ci/MULTITRACE_ANCHOR_SPEC.md`.
+- **Public-key anchors (version 3).** HMAC verification needs the shared secret — the same secret that could forge. Version 3 entries sign with Ed25519 (`agenttrace anchor --alg ed25519`, automatic once `agenttrace setup` has created the keypair): the public key travels in the entry, its sha256 fingerprint is the `key_id` an assessor pins out-of-band, and anyone can verify with no secret anywhere. Logs mix v1/v2/v3 freely. The `cryptography` package is an optional extra (`pip install "agenttrace[signing]"`); the HMAC path stays stdlib-only. See `ci/ASYMMETRIC_ANCHOR_SPEC.md`.
+- **A public witness log.** `agenttrace witness` appends the latest anchor's digest to a second, hash-chained log (`agenttrace/witness.py`) built to be *published* — a public repo, a web page. If the private anchor log is ever rewritten, its entries stop matching the witnessed digests. `agenttrace witness --verify` cross-checks the two logs.
 - **Anchored verification fails, it doesn't flag.** `agenttrace verify --store <store> --anchors ci/chain-anchors.jsonl` (with the key in the environment) fails on a broken chain, on a forged inserted event, on a full-history rewrite, and on a tampered anchor log — while an untampered anchored history still verifies clean, and plain `verify` (chain only) behaves exactly as before for existing histories. In the nightly run, if the anchor log itself fails verification, no new head is anchored, a failure record is appended to the log, and the run goes red with the failing detail and the last good anchor.
 
 ## The live dashboard (phase 2)
@@ -211,7 +213,7 @@ From a checkout, for development:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 165 tests (with cargo on PATH, the Rust agreement test runs too)
+.venv/bin/python -m pytest        # 173 tests (with cargo on PATH, the Rust agreement test runs too)
 
 # store operations over the bundled producer samples:
 .venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \
@@ -245,7 +247,10 @@ Every event carries `schema_version` (currently `"1"`). Ingestion and verificati
 agenttrace/
   schema.py     versioned event schema; loud failure on unknown versions
   store.py      append-only hash-chained JSONL store + verifier
-  anchor.py     signed chain heads + the external anchor log (F1 fix)
+  anchor.py     signed chain heads + the external anchor log (F1 fix);
+                HMAC (v1/v2) and Ed25519 public-key (v3) signatures
+  witness.py    the public witness log: anchor digests in a second
+                hash-chained log, built to be published
   ingest.py     one ingestor per producer (canary, gate, blast-radius,
                 ledger OTLP, factory-floor, chaos)
   decisions.py  decision-record extractors (computed decision points only)
@@ -259,8 +264,8 @@ agenttrace/
                 self-contained narrated tour (`agenttrace demo`)
   config.py     the wizard's saved answers (~/.agenttrace/config.json),
                 so everyday commands run without path flags
-  cli.py        setup / demo / ingest / verify / anchor / query /
-                render / replay / diff
+  cli.py        setup / demo / ingest / verify / anchor / witness /
+                query / render / replay / diff
 rust/agenttrace-verify/  standalone Rust chain verifier (accent; the
                 Python verifier remains primary — verified to agree
                 with it, see its README)

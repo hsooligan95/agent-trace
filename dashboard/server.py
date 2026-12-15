@@ -129,12 +129,14 @@ def anchor_status(store_path: Path, anchors_path: Path | None) -> dict | None:
     try:
         key = anchor_mod.key_from_env()
     except ValueError:
-        return {**info, "status": "recorded",
-                "detail": "latest anchor recorded; signature not checked "
-                          "(no signing key in the server environment)"}
+        key = None  # Ed25519 anchors verify with no secret at all
     result = anchor_mod.verify_against_anchors(store_path, anchors_path, key)
     if result.ok:
         status = "verified"
+    elif "needs the signing key" in result.detail:
+        return {**info, "status": "recorded",
+                "detail": "latest anchor recorded; signature not checked "
+                          "(HMAC anchor, no signing key available)"}
     elif "extends" in result.detail or "not-yet-anchored" in result.detail:
         status = "extended"
     else:
