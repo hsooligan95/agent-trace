@@ -241,7 +241,7 @@ The drill additionally needs blast-radius's dependencies (it drives the real bla
 
 Setting up is a conversation, not a config file. `agenttrace integrate` explains every setting before it asks about it, generates the per-project scripts, runs your command once, and walks through what the verification result means. Prefer to watch? The [narrated step-by-step setup video](https://hsooligan95.github.io/pilot.html) (87 seconds) walks the same run on the pilot page:
 
-![The integrate wizard, wiring up a small project end to end](docs/images/setup.gif)
+![The integrate wizard, wiring up the Roth IRA converter end to end](docs/images/setup.gif)
 
 The first-run wizard (`agenttrace setup`) and the 60-second tour (`agenttrace demo`):
 
@@ -250,6 +250,21 @@ The first-run wizard (`agenttrace setup`) and the 60-second tour (`agenttrace de
 ![agenttrace demo — record, verify, tamper caught at the exact event, signed head](docs/images/demo-tour.png)
 
 The full integrate transcript as a still: [docs/images/integrate-wizard.png](docs/images/integrate-wizard.png).
+
+## Architecture
+
+One run, six stops — capture, chain, sign, witness, verify, evidence. The [live version of this diagram](https://hsooligan95.github.io/#architecture) is interactive: click each stop for what it proves and where its honesty runs out, or trace a real run through it.
+
+```mermaid
+flowchart LR
+    A["Capture<br/>wrapper · drop file · emitter"] --> B["Chain<br/>hash-chained store you own"]
+    B --> C["Sign<br/>Ed25519-signed anchor"]
+    C --> D["Witness<br/>public witness log"]
+    B --> E["Verify<br/>CLI · Rust verifier · dashboard"]
+    C --> E
+    D --> E
+    E --> F["Evidence<br/>NIST 800-53 · EU AI Act Art. 12 pack"]
+```
 
 ## Wiring it into an existing project
 
