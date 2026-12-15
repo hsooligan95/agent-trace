@@ -40,28 +40,30 @@ _WRAPPER = '''#!/usr/bin/env bash
 # code is preserved.
 set -uo pipefail
 HERE="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
-PY="{python}"
-export PYTHONPATH="{pkg_parent}"
+PY={python}
+export PYTHONPATH={pkg_parent}
 if [ $# -eq 0 ]; then set -- {default_cmd}; fi
-cd "{project_dir}" || exit 1
+cd {project_dir} || exit 1
 rc=0
-"$PY" -m agenttrace.run --store "$HERE/store.jsonl" --source "{source}" \\
-  --trace-id "trace-{source}-$(date -u +%Y%m%dT%H%M%SZ)-$$" \\
+"$PY" -m agenttrace.run --store "$HERE/store.jsonl" --source {source} \\
+  --trace-id {trace_prefix}"$(date -u +%Y%m%dT%H%M%SZ)-$$" \\
   --capture-output --capture-stderr -- "$@" || rc=$?
 {anchor_block}
 exit $rc
 '''
 
+# Every value interpolated into a generated script goes through
+# shlex.quote: a source name or folder path containing quotes, $ or
+# backticks must stay data, never become shell code.
 _ANCHOR_BLOCK = '''"$PY" -m agenttrace.cli anchor --store "$HERE/store.jsonl" \\
-  --anchors "$HERE/anchors.jsonl" --environment "{source}" || true'''
+  --anchors "$HERE/anchors.jsonl" --environment {source} || true'''
 
 _VERIFY = '''#!/usr/bin/env bash
-# {slug}-verify.sh -- check the record: chain intact + head signed.
+# {slug}-verify.sh -- check the record: chain intact{verify_what}.
 set -euo pipefail
 HERE="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
-export PYTHONPATH="{pkg_parent}"
-exec "{python}" -m agenttrace.cli verify --store "$HERE/store.jsonl" \\
-  --anchors "$HERE/anchors.jsonl"
+export PYTHONPATH={pkg_parent}
+exec {python} -m agenttrace.cli verify --store "$HERE/store.jsonl"{anchors_arg}
 '''
 
 
@@ -92,8 +94,17 @@ def run_integrate(ask=input, say=print, *, yes: bool = False,
     say("The folder your command runs in. This matters: relative paths in")
     say("your command are read from here, and the folder is written into")
     say("the record, so any run can be reproduced exactly later.")
+    explicit_project = project_dir is not None
     project_dir = project_dir or _ask("Project folder", str(Path.cwd()), ask)
     project_path = Path(project_dir).expanduser().resolve()
+    while not project_path.is_dir():
+        say(f"  I can't find a folder at {project_path} — check the "
+            "path for a typo.")
+        if yes or explicit_project:
+            say("Nothing was created. Re-run with a folder that exists.")
+            return 2
+        project_dir = _ask("Project folder", str(Path.cwd()), ask)
+        project_path = Path(project_dir).expanduser().resolve()
     say(f"  -> runs happen in: {project_path}\n")
 
     say("Step 3 of 6 — the source name.")
@@ -110,9 +121,21 @@ def run_integrate(ask=input, say=print, *, yes: bool = False,
     say("prints and how it exits. Leave this empty if you would rather")
     say("trace commands one at a time later — the wrapper script handles")
     say("both.")
+    explicit_command = run_command is not None
     run_command = run_command if run_command is not None else _ask(
         "Command to trace (empty = decide per run)", "", ask)
-    run_argv = shlex.split(run_command) if run_command else []
+    while True:
+        try:
+            run_argv = shlex.split(run_command) if run_command else []
+            break
+        except ValueError:
+            say("  That command has an unmatched quote, so I can't tell "
+                "where its parts begin and end.")
+            if yes or explicit_command:
+                say("Nothing was created. Re-run with the quotes fixed.")
+                return 2
+            run_command = _ask(
+                "Command to trace (empty = decide per run)", "", ask)
     say(f"  -> configured command: {run_command or '(none — per-run)'}\n")
 
     say("Step 5 of 6 — signing.")
@@ -158,17 +181,27 @@ def run_integrate(ask=input, say=print, *, yes: bool = False,
         json.dumps(config, indent=2) + "\n", encoding="utf-8")
 
     default_cmd = shlex.join(run_argv) if run_argv else "true"
-    anchor_block = (_ANCHOR_BLOCK.format(source=source)
+    anchor_block = (_ANCHOR_BLOCK.format(source=shlex.quote(source))
                     if anchor_after else "# (anchoring after runs: off)")
     wrapper_path = home_path / f"{slug}-trace.sh"
     wrapper_path.write_text(_WRAPPER.format(
-        slug=slug, python=sys.executable, pkg_parent=_PKG_PARENT,
-        default_cmd=default_cmd, project_dir=project_path,
-        source=source, anchor_block=anchor_block), encoding="utf-8")
+        slug=slug, python=shlex.quote(sys.executable),
+        pkg_parent=shlex.quote(_PKG_PARENT),
+        default_cmd=default_cmd,
+        project_dir=shlex.quote(str(project_path)),
+        source=shlex.quote(source),
+        trace_prefix=shlex.quote(f"trace-{source}-"),
+        anchor_block=anchor_block), encoding="utf-8")
     wrapper_path.chmod(0o755)
     verify_path = home_path / f"{slug}-verify.sh"
+    # Signing off means no anchors exist; the verify script must not
+    # demand them, or every check reports a false "history rewritten".
     verify_path.write_text(_VERIFY.format(
-        slug=slug, python=sys.executable, pkg_parent=_PKG_PARENT),
+        slug=slug, python=shlex.quote(sys.executable),
+        pkg_parent=shlex.quote(_PKG_PARENT),
+        verify_what=" + head signed" if signing else "",
+        anchors_arg=(' \\\n  --anchors "$HERE/anchors.jsonl"'
+                     if signing else "")),
         encoding="utf-8")
     verify_path.chmod(0o755)
 
@@ -210,5 +243,6 @@ def run_integrate(ask=input, say=print, *, yes: bool = False,
     say(f"  {wrapper_path}            — run the configured command, traced")
     say(f"  {wrapper_path} <command>  — trace any other command into "
         "the same record")
-    say(f"  {verify_path}           — verify the record (chain + signature)")
+    say(f"  {verify_path}           — verify the record"
+        f"{' (chain + signature)' if signing else ' (chain)'}")
     return 0

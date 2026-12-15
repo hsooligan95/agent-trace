@@ -414,10 +414,24 @@ def verify_against_anchors(store_path: str | Path,
         return AnchorResult(False, f"anchor log: {log_result.detail}",
                             log_result.anchors_checked,
                             log_result.last_good_anchor)
-    trace_ids, count, head = store_head(store_path)
-    events = store_mod.load_events(store_path)
     entries = [e for e in load_anchor_entries(anchors_path)
                if e.get("kind") == "anchor" and _anchor_scope(e) is not None]
+    if result.count == 0:
+        # An empty record is a normal first-run state (integrate with
+        # no command yet), not an error -- unless anchors exist, in
+        # which case events that were signed for are gone.
+        if entries:
+            return AnchorResult(
+                False,
+                "store is empty but the anchor log records "
+                f"{entries[-1]['event_count']} anchored event(s): the "
+                "history was deleted or this is the wrong store",
+                log_result.anchors_checked, log_result.last_good_anchor)
+        return AnchorResult(
+            True, "record is empty — no events yet, nothing anchored",
+            log_result.anchors_checked, log_result.last_good_anchor)
+    trace_ids, count, head = store_head(store_path)
+    events = store_mod.load_events(store_path)
     # Pass 1: an exact head match anywhere in the log verifies. This
     # must scan the WHOLE log before the extension check below: a
     # store anchored repeatedly (the operational case) has older

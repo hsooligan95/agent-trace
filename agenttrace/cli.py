@@ -445,6 +445,9 @@ def main(argv: list[str] | None = None) -> int:
                          "`agenttrace setup` first, or pass --anchors")
     try:
         return args.func(args)
+    except (EOFError, KeyboardInterrupt):
+        print("\nCancelled.", file=sys.stderr)
+        return 130
     except SchemaError as exc:
         print(f"schema error: {exc}", file=sys.stderr)
         return 2
