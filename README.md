@@ -237,6 +237,20 @@ The drill additionally needs blast-radius's dependencies (it drives the real bla
 .venv/bin/python drill/run_drill.py   # outputs in drill/output/<trace-id>/
 ```
 
+## Watch it set up
+
+Setting up is a conversation, not a config file. `agenttrace integrate` explains every setting before it asks about it, generates the per-project scripts, runs your command once, and walks through what the verification result means:
+
+![The integrate wizard, wiring up a small project end to end](docs/images/setup.gif)
+
+The first-run wizard (`agenttrace setup`) and the 60-second tour (`agenttrace demo`):
+
+![agenttrace setup — a few plain questions, then everything just works](docs/images/setup-wizard.png)
+
+![agenttrace demo — record, verify, tamper caught at the exact event, signed head](docs/images/demo-tour.png)
+
+The full integrate transcript as a still: [docs/images/integrate-wizard.png](docs/images/integrate-wizard.png).
+
 ## Wiring it into an existing project
 
 ```bash
