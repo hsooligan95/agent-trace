@@ -213,7 +213,7 @@ From a checkout, for development:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 173 tests (with cargo on PATH, the Rust agreement test runs too)
+.venv/bin/python -m pytest        # 176 tests (with cargo on PATH, the Rust agreement test runs too)
 
 # store operations over the bundled producer samples:
 .venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \
@@ -236,6 +236,16 @@ The drill additionally needs blast-radius's dependencies (it drives the real bla
 .venv/bin/pip install -r ../blast-radius/requirements.txt
 .venv/bin/python drill/run_drill.py   # outputs in drill/output/<trace-id>/
 ```
+
+## Wiring it into an existing project
+
+```bash
+agenttrace integrate    # a guided setup that explains every setting
+```
+
+The wizard changes nothing in the project's code. It asks six questions — where the integration lives, which folder commands run in, the source name stamped on events, the command to trace, whether to sign, whether to sign after every run — and explains what each setting means and what happens with the default before you answer. It then creates one integration folder holding the configuration (`integration.json`, in the open), the record (`store.jsonl`), its signed anchors, and two scripts: `<name>-trace.sh` (run the configured command — or any command — traced) and `<name>-verify.sh` (check chain + signature, from anywhere). If you give it a command, it offers to run it immediately as the record's first entry and walks through what the verification result means.
+
+It is running in production on the Roth IRA converter (a finance tool, not an agent): its scenario runs and test suites land in one signed record, so any reported projection can be re-verified against the exact inputs and code path that produced it.
 
 ## The schema contract
 

@@ -1,4 +1,4 @@
-"""AgentTrace CLI: setup / demo / dashboard / ingest / verify / anchor /
+"""AgentTrace CLI: setup / integrate / demo / dashboard / ingest / verify / anchor /
 witness / query / render / replay / diff. Run with no command for a
 plain-language home screen.
 
@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import config as config_mod
 from . import ingest as ingest_mod
+from . import integrate as integrate_mod
 from . import setup as setup_mod
 from . import store as store_mod
 from .query import query_events, summarize_event
@@ -33,8 +34,8 @@ INGESTORS = {
 }
 
 
-COMMANDS = ("setup", "demo", "dashboard", "verify", "anchor", "witness",
-            "ingest", "query", "render", "replay", "diff")
+COMMANDS = ("setup", "integrate", "demo", "dashboard", "verify", "anchor",
+            "witness", "ingest", "query", "render", "replay", "diff")
 
 
 class FriendlyParser(argparse.ArgumentParser):
@@ -94,6 +95,12 @@ def cmd_setup(args) -> int:
 
 def cmd_demo(args) -> int:
     return setup_mod.run_demo(interactive=args.interactive)
+
+
+def cmd_integrate(args) -> int:
+    return integrate_mod.run_integrate(
+        yes=args.yes, home=args.home, project_dir=args.project,
+        source=args.source, run_command=args.command)
 
 
 def cmd_ingest(args) -> int:
@@ -377,6 +384,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--anchors", help="where the anchor log lives")
     p.add_argument("--environment", help="name for this machine/setup")
     p.set_defaults(func=cmd_setup)
+
+    p = sub.add_parser("integrate", help="wire AgentTrace into an "
+                                         "existing project: a guided "
+                                         "setup that explains every "
+                                         "setting as it goes")
+    p.add_argument("--yes", action="store_true",
+                   help="accept every default without asking")
+    p.add_argument("--home", help="integration folder to create")
+    p.add_argument("--project", help="project folder commands run in")
+    p.add_argument("--source", help="source name stamped on events")
+    p.add_argument("--command", help="the command to trace")
+    p.set_defaults(func=cmd_integrate)
 
     p = sub.add_parser("demo", help="a self-contained narrated tour: "
                                     "record, verify, tamper, sign")
