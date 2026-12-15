@@ -131,14 +131,16 @@ python -m dashboard.server --store <store.jsonl>   # read-only, :8765
 
 - The package is used from a checkout in the demo above
   (`PYTHONPATH=<agent-trace checkout>`); there is no published
-  pip install yet.
-- The wrapper captures stdout only with `--capture-output`; every
-  line is recorded as an event, with no cap. stderr is inherited,
-  not recorded.
-- Drop-file events written concurrently by several processes of one
-  project are ingested in file order, not true time order.
-- Two dashboard/incident tests read generated fixture stores under
-  `drill/output/` and `dashboard/live-store.jsonl` (gitignored), so a
-  fresh clone's suite is green only after a drill + demo run have
-  generated them — on the laptop, the suite went 124 passed / 3
-  skipped once the fixtures existed.
+  pip install yet. Metadata and builds are PyPI-ready — the upload
+  waits on the maintainer's PyPI token (see PUBLISH.md).
+- The wrapper records stdout with `--capture-output` and stderr
+  with `--capture-stderr`; every line of each captured stream is
+  recorded as an event, with no cap. Streams not flagged for
+  capture are inherited, not recorded.
+- Drop-file events written concurrently by several processes of
+  one project are sorted into timestamp order within each ingest
+  batch; batches already in the store are never reordered.
+- Shell-driven agents (Hermes-style dispatch scripts) emit through
+  `integrations/hermes/emit-drop.sh` — see
+  `integrations/hermes/README.md`. Wiring it into a given dispatch
+  script is a three-line change on the emitting side.

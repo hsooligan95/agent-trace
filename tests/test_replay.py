@@ -1,7 +1,7 @@
 """TraceReplay: deterministic replay / state reconstruction over the
 store, and trace-vs-trace diffs that name divergences -- including a
-planted one. Drill-store tests use the real captured drill outputs and
-skip if those local artifacts are absent.
+planted one. Drill-store tests use frozen captured drill stores from
+tests/fixtures/, so they run on any clone.
 """
 
 import copy
@@ -14,14 +14,13 @@ from agenttrace.cli import main as cli_main
 from agenttrace.replay import diff_traces, replay_steps, state_at
 
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
-DRILL_A = (Path(__file__).resolve().parent.parent / "drill" / "output"
-           / "trace-drill-45d404d0" / "store.jsonl")
-DRILL_B = (Path(__file__).resolve().parent.parent / "drill" / "output"
-           / "trace-drill-217a8fd6" / "store.jsonl")
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+DRILL_A = FIXTURES / "drill-store-45d404d0.jsonl"
+DRILL_B = FIXTURES / "drill-store-217a8fd6.jsonl"
 
 needs_drills = pytest.mark.skipif(
     not (DRILL_A.exists() and DRILL_B.exists()),
-    reason="captured drill stores not present")
+    reason="frozen drill fixtures not present")
 
 
 def _sample_events(tmp_path):

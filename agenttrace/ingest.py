@@ -259,6 +259,14 @@ def ingest_chaos_report(path: str | Path) -> list[dict]:
 # two events (their indexes differ); the same file re-ingested is
 # not. (A file edited in place shifts later lines' indexes -- treat
 # drop files as append-only, the way producers write them.)
+#
+# Ordering: the batch is stable-sorted by ``ts`` before it is
+# finished, so lines written concurrently by several processes of
+# one project land in true time order rather than raw file order.
+# The sort is stable and ``drop_id`` is computed from the original
+# line index first, so equal timestamps keep exact file order and
+# idempotency is unaffected. (Ordering is within one ingest batch;
+# events already in the store are never moved.)
 # ---------------------------------------------------------------------------
 
 _CORE_KEYS = {"schema_version", "trace_id", "ts", "source", "agent",
@@ -301,6 +309,9 @@ def ingest_drop(path: str | Path, trace_id: str | None = None,
         # stamp this line's identity now.
         event.setdefault("drop_id", _drop_id(obj, index, resolved_trace))
         events.append(event)
+    # True-time order for concurrent writers (see the header note):
+    # stable, so equal timestamps keep file order exactly.
+    events.sort(key=lambda e: e.get("ts") or "")
     return _finish(events)
 
 

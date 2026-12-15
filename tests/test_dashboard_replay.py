@@ -24,7 +24,11 @@ from dashboard.server import (build_compare, build_replay,  # noqa: E402
                               load_store_events, make_server)
 
 SAMPLES = REPO / "samples"
-DRILL = REPO / "drill" / "output" / "trace-drill-45d404d0" / "store.jsonl"
+# Frozen drill stores (tests/fixtures/) so the suite is green on a
+# fresh clone -- drill/output/ is generated and gitignored.
+FIXTURES = REPO / "tests" / "fixtures"
+DRILL = FIXTURES / "drill-store-45d404d0.jsonl"
+DRILL_OTHER = FIXTURES / "drill-store.jsonl"  # trace-drill-11028023
 
 
 def _full_store(tmp_path) -> Path:
@@ -217,7 +221,7 @@ def test_compare_two_generated_drill_stores(tmp_path):
                 for line in p.read_text(encoding="utf-8").splitlines()
                 if line.strip()]
 
-    other = REPO / "drill" / "output" / "trace-drill-11028023" / "store.jsonl"
+    other = DRILL_OTHER
     path = tmp_path / "combined.jsonl"
     store.append_events(path, prestore(DRILL))
     store.append_events(path, prestore(other))

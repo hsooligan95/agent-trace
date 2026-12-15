@@ -171,7 +171,7 @@ Replay walks a trace's events in seq order and reconstructs the state the store 
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 60 tests (with cargo on PATH, the Rust agreement test runs too)
+.venv/bin/python -m pytest        # 148 tests (with cargo on PATH, the Rust agreement test runs too)
 
 # store operations over the bundled producer samples:
 .venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \

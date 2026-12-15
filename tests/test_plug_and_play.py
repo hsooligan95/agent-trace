@@ -105,6 +105,77 @@ def test_wrapper_captures_stdout_in_full_beyond_500_lines(tmp_path):
     assert lines[-1] == "line-650"
 
 
+def test_ingest_drop_sorts_out_of_order_timestamps(tmp_path):
+    # Concurrent writers append in completion order, not time order:
+    # the batch must land in true time order.
+    drop = tmp_path / "concurrent.jsonl"
+    drop.write_text(
+        '{"type": "third", "ts": "2026-11-25T10:00:03+00:00", "payload": {}}\n'
+        '{"type": "first", "ts": "2026-11-25T10:00:01+00:00", "payload": {}}\n'
+        '{"type": "second", "ts": "2026-11-25T10:00:02+00:00", "payload": {}}\n',
+        encoding="utf-8")
+    events = ingest.ingest_drop(drop, trace_id="trace-ordered",
+                                source="concurrent")
+    assert [e["type"] for e in events] == ["first", "second", "third"]
+
+
+def test_ingest_drop_keeps_file_order_for_equal_timestamps(tmp_path):
+    drop = tmp_path / "equal.jsonl"
+    drop.write_text(
+        '{"type": "a", "ts": "2026-11-25T10:00:01+00:00", "payload": {}}\n'
+        '{"type": "b", "ts": "2026-11-25T10:00:01+00:00", "payload": {}}\n'
+        '{"type": "c", "ts": "2026-11-25T10:00:01+00:00", "payload": {}}\n',
+        encoding="utf-8")
+    events = ingest.ingest_drop(drop, trace_id="trace-equal", source="s")
+    assert [e["type"] for e in events] == ["a", "b", "c"]
+    # Idempotency is index-based and unaffected by the sort.
+    target = tmp_path / "store.jsonl"
+    added, skipped = ingest.ingest_drop_into_store(target, drop,
+                                                   trace_id="trace-equal",
+                                                   source="s")
+    assert (added, skipped) == (3, 0)
+    added, skipped = ingest.ingest_drop_into_store(target, drop,
+                                                   trace_id="trace-equal",
+                                                   source="s")
+    assert (added, skipped) == (0, 3)
+
+
+def test_wrapper_captures_stderr_when_asked(tmp_path):
+    target = tmp_path / "store.jsonl"
+    child = ("import sys; print('to-out'); "
+             "print('to-err-1', file=sys.stderr); "
+             "print('to-err-2', file=sys.stderr); sys.exit(3)")
+    proc = subprocess.run(
+        [sys.executable, "-m", "agenttrace.run",
+         "--store", str(target), "--source", "noisy",
+         "--capture-output", "--capture-stderr", "--",
+         sys.executable, "-c", child],
+        capture_output=True, text=True,
+        cwd=Path(__file__).resolve().parent.parent)
+    assert proc.returncode == 3  # child's exit code passes through
+    assert "to-err-1" in proc.stderr  # captured stream is echoed back
+    assert store.verify(target).ok
+    events = store.load_events(target)
+    assert [e["payload"]["line"] for e in events
+            if e["type"] == "stdout_line"] == ["to-out"]
+    assert [e["payload"]["line"] for e in events
+            if e["type"] == "stderr_line"] == ["to-err-1", "to-err-2"]
+
+
+def test_wrapper_leaves_stderr_unrecorded_by_default(tmp_path):
+    target = tmp_path / "store.jsonl"
+    child = "import sys; print('oops', file=sys.stderr)"
+    proc = subprocess.run(
+        [sys.executable, "-m", "agenttrace.run",
+         "--store", str(target), "--source", "quiet",
+         "--", sys.executable, "-c", child],
+        capture_output=True, text=True,
+        cwd=Path(__file__).resolve().parent.parent)
+    assert proc.returncode == 0, proc.stderr
+    assert not [e for e in store.load_events(target)
+                if e["type"] == "stderr_line"]
+
+
 def test_wrapper_propagates_child_exit_code(tmp_path):
     target = tmp_path / "store.jsonl"
     proc = subprocess.run(

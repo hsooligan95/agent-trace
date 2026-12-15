@@ -3,8 +3,8 @@
 The zero-code integration. Usage:
 
     python -m agenttrace.run --store <store.jsonl> --source music-maker \
-        [--trace-id <id>] [--capture-output] [--ingest-jsonl <file> ...] \
-        -- <command> [args...]
+        [--trace-id <id>] [--capture-output] [--capture-stderr] \
+        [--ingest-jsonl <file> ...] -- <command> [args...]
 
 What it does:
   1. mints a trace ID (or takes --trace-id),
@@ -20,7 +20,10 @@ What it does:
      object is wrapped as an ``external_event``, plain text lines as
      ``log_line``) and the command's own stdout (--capture-output, one
      ``stdout_line`` event per line, captured in full -- a run's output
-     is evidence, so it is never truncated, silently or otherwise),
+     is evidence, so it is never truncated, silently or otherwise)
+     and the command's stderr (--capture-stderr, one ``stderr_line``
+     event per line, likewise in full; each captured stream is echoed
+     back to the wrapper's own stdout/stderr after the run),
   5. appends ``run_finished`` with the exit code and duration, verifies
      the chain, prints the trace ID, and exits with the command's own
      exit code.
@@ -78,7 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--" not in argv:
         print("usage: agenttrace-run --store S --source NAME [--trace-id ID] "
-              "[--capture-output] [--ingest-jsonl F ...] -- <command> [args...]",
+              "[--capture-output] [--capture-stderr] [--ingest-jsonl F ...] "
+              "-- <command> [args...]",
               file=sys.stderr)
         return 2
     sep = argv.index("--")
@@ -93,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trace-id")
     parser.add_argument("--capture-output", action="store_true",
                         help="record the command's stdout lines as events")
+    parser.add_argument("--capture-stderr", action="store_true",
+                        help="record the command's stderr lines as events")
     parser.add_argument("--ingest-jsonl", action="append", default=[],
                         metavar="FILE",
                         help="existing JSONL/log file to ingest after the run "
@@ -121,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     proc = subprocess.run(command, env=env,
                           stdout=subprocess.PIPE if args.capture_output else None,
+                          stderr=subprocess.PIPE if args.capture_stderr else None,
                           text=True)
     duration = round(time.monotonic() - started, 3)
 
@@ -144,6 +151,13 @@ def main(argv: list[str] | None = None) -> int:
             type="stdout_line", payload={"line": line}) for line in lines])
         appended += store_mod.append_events(store_path, events)
         sys.stdout.write(proc.stdout)
+    if args.capture_stderr and proc.stderr:
+        lines = proc.stderr.splitlines()
+        events = ingest_mod._finish([new_event(
+            trace_id=trace_id, ts=_now(), source=args.source, agent=args.source,
+            type="stderr_line", payload={"line": line}) for line in lines])
+        appended += store_mod.append_events(store_path, events)
+        sys.stderr.write(proc.stderr)
 
     record("run_finished", {"command": command,
                             "exit_code": proc.returncode,
