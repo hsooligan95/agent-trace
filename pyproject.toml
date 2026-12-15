@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -30,7 +30,7 @@ Issues = "https://github.com/hsooligan95/agent-trace/issues"
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8",
+    "pytest>=9.2.0",
 ]
 
 [project.scripts]
