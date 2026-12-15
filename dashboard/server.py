@@ -822,9 +822,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(argv)
-    if not args.store:
+    if not args.store or not args.anchors:
         from agenttrace import config as config_mod
-        args.store = config_mod.default_store()
+        if not args.store:
+            args.store = config_mod.default_store()
         if not args.anchors:
             args.anchors = config_mod.default_anchors()
     if not args.store:

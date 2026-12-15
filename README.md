@@ -6,6 +6,18 @@ Langfuse, LangSmith, and Phoenix are security cameras: live traces for debugging
 
 Built for the question observability can't answer: *"Prove it happened that way — and prove the record wasn't altered."*
 
+**Try it in a minute** (needs Python 3.10+; no other experience assumed — every setup question has a default, and just typing `agenttrace` shows you where to start):
+
+```bash
+pip install git+https://github.com/hsooligan95/agent-trace
+agenttrace demo        # 60-second tour: record → verify → tamper caught → sign
+agenttrace setup       # plain questions; Enter accepts each default
+agenttrace verify      # from now on this just works
+agenttrace dashboard   # see your record in the browser
+```
+
+Details and every option: [Quickstart](#quickstart) below.
+
 ## How this differs from tracing / observability tools
 
 | | Tracing platforms (Langfuse / LangSmith / Phoenix) | AgentTrace |
@@ -186,7 +198,7 @@ agenttrace demo      # a 60-second narrated tour: record → verify →
                      # tamper caught at the exact event → signed head
 agenttrace verify    # from now on this just works — chain + anchor
 agenttrace anchor    # sign the latest state of the record
-python -m dashboard.server   # the visual view (read-only), same saved paths
+agenttrace dashboard   # the visual view (read-only), same saved paths
 ```
 
 Prefer clicking to typing? `agenttrace setup --yes` accepts every
@@ -199,7 +211,7 @@ From a checkout, for development:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 159 tests (with cargo on PATH, the Rust agreement test runs too)
+.venv/bin/python -m pytest        # 164 tests (with cargo on PATH, the Rust agreement test runs too)
 
 # store operations over the bundled producer samples:
 .venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \

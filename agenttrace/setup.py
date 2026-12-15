@@ -93,6 +93,11 @@ def run_setup(ask=input, say=print, *, yes: bool = False,
                        "the record was not rewritten later)", True, ask)
     anchors = anchors or (str(Path(store).with_suffix(".anchors.jsonl"))
                           if signing else "")
+    # Save absolute paths: the everyday commands must work from any
+    # folder, not only the one setup happened to run in.
+    store = str(Path(store).expanduser().resolve())
+    if anchors:
+        anchors = str(Path(anchors).expanduser().resolve())
     config = {"store": store, "environment": environment}
     if signing:
         config["anchors"] = anchors
@@ -121,7 +126,7 @@ def run_setup(ask=input, say=print, *, yes: bool = False,
     if signing:
         say("  agenttrace anchor     — sign the latest state of the record")
     say("  agenttrace demo       — a 60-second tour of what this does")
-    say("  python -m dashboard.server   — the visual view (read-only)")
+    say("  agenttrace dashboard  — the visual view (read-only)")
     return 0
 
 

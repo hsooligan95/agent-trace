@@ -1,4 +1,6 @@
-"""AgentTrace CLI: setup / demo / ingest / verify / anchor / query / render / replay / diff.
+"""AgentTrace CLI: setup / demo / dashboard / ingest / verify / anchor /
+query / render / replay / diff. Run with no command for a plain-language
+home screen.
 
 Exit codes: 0 = success (for verify: chain intact); 1 = verification
 failed (broken at the reported seq); 2 = usage or schema error --
@@ -8,6 +10,7 @@ including an unknown schema version, which fails loudly by design.
 from __future__ import annotations
 
 import argparse
+import difflib
 import sys
 from pathlib import Path
 
@@ -28,6 +31,59 @@ INGESTORS = {
     "factoryfloor": ("factory-floor-agent trace JSONL", ingest_mod.ingest_factory_floor_trace),
     "chaos": ("agent-chaos report JSON", ingest_mod.ingest_chaos_report),
 }
+
+
+COMMANDS = ("setup", "demo", "dashboard", "verify", "anchor", "ingest",
+            "query", "render", "replay", "diff")
+
+
+class FriendlyParser(argparse.ArgumentParser):
+    """argparse, but a typo'd command gets a did-you-mean instead of
+    only a wall of usage text."""
+
+    def error(self, message: str) -> None:
+        if "invalid choice:" in message:
+            bad = message.split("invalid choice:", 1)[1].strip()
+            bad = bad.split(" ", 1)[0].strip("'\"")
+            close = difflib.get_close_matches(bad, COMMANDS, n=1)
+            if close:
+                message += f"\nDid you mean `agenttrace {close[0]}`?"
+        super().error(message)
+
+
+def print_home() -> int:
+    """Bare `agenttrace`: the first thing a new user types. Plain
+    language, next step first -- never an argparse error."""
+    store = config_mod.default_store()
+    print("AgentTrace — a tamper-evident record of what your agents did.")
+    print()
+    if store:
+        print(f"Your record: {store}")
+        print()
+        print("  agenttrace verify     check the record is intact")
+        print("  agenttrace dashboard  see it in your browser")
+        print("  agenttrace anchor     sign the latest state")
+        print("  agenttrace demo       the 60-second tour")
+    else:
+        print("New here? Two commands, no experience needed:")
+        print()
+        print("  agenttrace setup   set everything up (a few plain")
+        print("                     questions; Enter accepts each default)")
+        print("  agenttrace demo    watch a 60-second tour first —")
+        print("                     record, verify, tamper caught, sign")
+    print()
+    print("Everything else: agenttrace --help")
+    return 0
+
+
+def cmd_dashboard(args) -> int:
+    from dashboard.server import main as dashboard_main
+    argv = ["--host", args.host, "--port", str(args.port)]
+    if args.store:
+        argv += ["--store", args.store]
+    if args.anchors:
+        argv += ["--anchors", args.anchors]
+    return dashboard_main(argv)
 
 
 def cmd_setup(args) -> int:
@@ -187,7 +243,11 @@ def cmd_diff(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="agenttrace", description=__doc__)
+    if argv is None:
+        argv = sys.argv[1:]
+    if not argv:
+        return print_home()
+    parser = FriendlyParser(prog="agenttrace", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("ingest", help="ingest producer artifacts into a store")
@@ -262,6 +322,15 @@ def main(argv: list[str] | None = None) -> int:
                    help="pause for Enter between steps")
     p.set_defaults(func=cmd_demo)
 
+    p = sub.add_parser("dashboard", help="open the read-only visual "
+                                         "view in your browser")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors", help="anchor log (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8765,
+                   help="port to serve on (default 8765)")
+    p.set_defaults(func=cmd_dashboard)
+
     p = sub.add_parser("diff", help="TraceReplay: diff two traces "
                                     "event-class by event-class")
     p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
@@ -292,6 +361,10 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     except SchemaError as exc:
         print(f"schema error: {exc}", file=sys.stderr)
+        return 2
+    except FileNotFoundError as exc:
+        print(f"can't find {exc.filename} — check the path, or run "
+              f"`agenttrace setup` to set one up.", file=sys.stderr)
         return 2
 
 
