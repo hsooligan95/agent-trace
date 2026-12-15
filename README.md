@@ -239,7 +239,7 @@ The drill additionally needs blast-radius's dependencies (it drives the real bla
 
 ## Watch it set up
 
-Setting up is a conversation, not a config file. `agenttrace integrate` explains every setting before it asks about it, generates the per-project scripts, runs your command once, and walks through what the verification result means:
+Setting up is a conversation, not a config file. `agenttrace integrate` explains every setting before it asks about it, generates the per-project scripts, runs your command once, and walks through what the verification result means. Prefer to watch? The [narrated step-by-step setup video](https://hsooligan95.github.io/pilot.html) (87 seconds) walks the same run on the pilot page:
 
 ![The integrate wizard, wiring up a small project end to end](docs/images/setup.gif)
 
