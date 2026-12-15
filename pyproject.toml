@@ -38,7 +38,10 @@ agenttrace = "agenttrace.cli:main"
 agenttrace-run = "agenttrace.run:main"
 
 [tool.setuptools.packages.find]
-include = ["agenttrace*"]
+include = ["agenttrace*", "dashboard*"]
+
+[tool.setuptools.package-data]
+dashboard = ["*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

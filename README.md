@@ -130,6 +130,10 @@ One page that renders the store while a run is actually executing, in two layers
 
 # or replay any existing store (a finished drill, a FlightSim batch):
 .venv/bin/python -m dashboard.server --store drill/output/<trace-id>/store.jsonl
+
+# with --anchors (or the paths saved by `agenttrace setup`) the header
+# also carries the signed-anchor verdict next to the chain verdict:
+.venv/bin/python -m dashboard.server --store <store> --anchors <anchor log>
 ```
 
 The dashboard exists under five hard design constraints, adopted from the portfolio Critic's ruling — they are the difference between a view over an audit record and a worse Langfuse:
@@ -169,9 +173,33 @@ Replay walks a trace's events in seq order and reconstructs the state the store 
 
 ## Quickstart
 
+Install it, then let the setup wizard do the rest — no experience
+assumed, every question has a default, and your answers are saved so
+the everyday commands need no file paths:
+
+```bash
+pip install git+https://github.com/hsooligan95/agent-trace
+agenttrace setup     # a few plain questions: where the record lives,
+                     # a name for this setup, signing on (it creates
+                     # your key), a starter trace, first signed anchor
+agenttrace demo      # a 60-second narrated tour: record → verify →
+                     # tamper caught at the exact event → signed head
+agenttrace verify    # from now on this just works — chain + anchor
+agenttrace anchor    # sign the latest state of the record
+python -m dashboard.server   # the visual view (read-only), same saved paths
+```
+
+Prefer clicking to typing? `agenttrace setup --yes` accepts every
+default without asking. Want it your way? Each answer is yours to
+change — the store can live anywhere, signing is optional, and the
+saved settings sit in `~/.agenttrace/config.json` (the key itself in
+`~/.agenttrace/signing-key`, mode 600, never printed).
+
+From a checkout, for development:
+
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 148 tests (with cargo on PATH, the Rust agreement test runs too)
+.venv/bin/python -m pytest        # 159 tests (with cargo on PATH, the Rust agreement test runs too)
 
 # store operations over the bundled producer samples:
 .venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \
@@ -215,7 +243,12 @@ agenttrace/
                 decision cards, cost breakdown)
   replay.py     TraceReplay: step/state reconstruction + trace diffs
   render.py     one-page tree/timeline from the store alone
-  cli.py        ingest / verify / anchor / query / render / replay / diff
+  setup.py      the first-run wizard (`agenttrace setup`) + the
+                self-contained narrated tour (`agenttrace demo`)
+  config.py     the wizard's saved answers (~/.agenttrace/config.json),
+                so everyday commands run without path flags
+  cli.py        setup / demo / ingest / verify / anchor / query /
+                render / replay / diff
 rust/agenttrace-verify/  standalone Rust chain verifier (accent; the
                 Python verifier remains primary — verified to agree
                 with it, see its README)

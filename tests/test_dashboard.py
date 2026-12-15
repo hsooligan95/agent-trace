@@ -15,8 +15,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from agenttrace import ingest, store  # noqa: E402
-from dashboard.server import build_state, make_server  # noqa: E402
+from agenttrace import anchor, ingest, store  # noqa: E402
+from dashboard.server import anchor_status, build_state, make_server  # noqa: E402
+
+TEST_KEY = "dashboard-test-signing-key-0123456789"
 
 SAMPLES = REPO / "samples"
 
@@ -43,6 +45,46 @@ def _request(port, method, path, body=None):
     data = resp.read()
     conn.close()
     return resp.status, data
+
+
+def test_anchor_status_absent_without_log(tmp_path):
+    path = _full_store(tmp_path)
+    assert anchor_status(path, None) is None
+    assert build_state(path)["anchors"] is None
+
+
+def test_anchor_status_verified_with_key(tmp_path, monkeypatch):
+    path = _full_store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, TEST_KEY, environment="test")
+    monkeypatch.setenv("AGENTTRACE_SIGNING_KEY", TEST_KEY)
+    info = anchor_status(path, anchors)
+    assert info["status"] == "verified"
+    assert info["entries"] == 1
+    assert info["anchored_events"] == len(store.load_events(path))
+    assert build_state(path, anchors)["anchors"]["status"] == "verified"
+
+
+def test_anchor_status_recorded_without_key(tmp_path, monkeypatch):
+    path = _full_store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, TEST_KEY, environment="test")
+    monkeypatch.delenv("AGENTTRACE_SIGNING_KEY", raising=False)
+    # No saved key file either: point the AgentTrace home elsewhere.
+    monkeypatch.setenv("AGENTTRACE_HOME", str(tmp_path / "no-home"))
+    info = anchor_status(path, anchors)
+    assert info["status"] == "recorded"
+    assert "not checked" in info["detail"]
+
+
+def test_anchor_status_extended_after_growth(tmp_path, monkeypatch):
+    path = _full_store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, TEST_KEY, environment="test")
+    store.append_events(path, ingest.ingest_gate_audit(
+        SAMPLES / "gate-audit.jsonl"))
+    monkeypatch.setenv("AGENTTRACE_SIGNING_KEY", TEST_KEY)
+    assert anchor_status(path, anchors)["status"] == "extended"
 
 
 def test_read_only_enforcement(tmp_path):

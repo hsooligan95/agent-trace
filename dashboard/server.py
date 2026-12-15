@@ -54,6 +54,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from agenttrace import anchor as anchor_mod  # noqa: E402
 from agenttrace import query as query_mod  # noqa: E402
 from agenttrace import replay as replay_mod  # noqa: E402
 from agenttrace import store as store_mod  # noqa: E402
@@ -100,7 +101,48 @@ def chain_status(path: Path) -> dict:
             "broken_seq": result.broken_seq, "detail": result.detail}
 
 
-def build_state(path: Path) -> dict:
+def anchor_status(store_path: Path, anchors_path: Path | None) -> dict | None:
+    """Signed-anchor status for the header pill, or None when the
+    server was not given an anchor log. With the signing key in the
+    environment the head match is fully verified; without it the
+    latest recorded anchor is shown, labelled unverified — the
+    dashboard never claims a signature it did not check."""
+    if anchors_path is None:
+        return None
+    if not anchors_path.exists():
+        return {"status": "none", "entries": 0,
+                "detail": "anchor log not found"}
+    try:
+        entries = [e for e in anchor_mod.load_anchor_entries(anchors_path)
+                   if e.get("kind") == "anchor"]
+    except Exception as exc:  # unreadable log: report, don't crash
+        return {"status": "error", "entries": 0, "detail": str(exc)}
+    if not entries:
+        return {"status": "none", "entries": 0,
+                "detail": "no anchors recorded yet"}
+    latest = entries[-1]
+    info = {"entries": len(entries),
+            "anchored_events": latest.get("event_count"),
+            "anchored_at": latest.get("anchored_at"),
+            "environment": latest.get("environment"),
+            "version": latest.get("version", 1)}
+    try:
+        key = anchor_mod.key_from_env()
+    except ValueError:
+        return {**info, "status": "recorded",
+                "detail": "latest anchor recorded; signature not checked "
+                          "(no signing key in the server environment)"}
+    result = anchor_mod.verify_against_anchors(store_path, anchors_path, key)
+    if result.ok:
+        status = "verified"
+    elif "extends" in result.detail or "not-yet-anchored" in result.detail:
+        status = "extended"
+    else:
+        status = "failed"
+    return {**info, "status": status, "detail": result.detail}
+
+
+def build_state(path: Path, anchors_path: Path | None = None) -> dict:
     """The full dashboard payload, from the store alone."""
     events = load_store_events(path)
     chain = chain_status(path)
@@ -122,6 +164,7 @@ def build_state(path: Path) -> dict:
         "server_time": time.time(),
         "events": len(events),
         "chain": chain,
+        "anchors": anchor_status(path, anchors_path),
         "traces": traces,
         "active_trace": active_trace,
         "fleet": query_mod.fleet_status(events, now=time.time()),
@@ -288,7 +331,7 @@ def build_incident_detail(path: Path, anchor_seq: int,
     }
 
 
-def build_overview(path: Path) -> dict:
+def build_overview(path: Path, anchors_path: Path | None = None) -> dict:
     """Tier 1 (admin overview) payload: needs-attention incidents
     across all traces, chain consistency + head, system tiles with
     visible components, the fleet table, the decision feed. Derived
@@ -299,19 +342,22 @@ def build_overview(path: Path) -> dict:
         "store": path.name,
         "server_time": time.time(),
         "chain": chain_status(path),
+        "anchors": anchor_status(path, anchors_path),
         "head": {"seq": head["seq"], "hash": head["hash"]} if head else None,
         "incidents": query_mod.all_incidents(events),
         **query_mod.overview(events, now=time.time()),
     }
 
 
-def build_agent(path: Path, source: str) -> dict | None:
+def build_agent(path: Path, source: str,
+                anchors_path: Path | None = None) -> dict | None:
     """Tier 2 (per-agent-type) payload, or None for an unknown source."""
     events = load_store_events(path)
     summary = query_mod.source_summary(events, source, now=time.time())
     if summary is None:
         return None
     summary["chain"] = chain_status(path)
+    summary["anchors"] = anchor_status(path, anchors_path)
     return summary
 
 
@@ -613,6 +659,7 @@ def build_compare(path: Path, trace_a: str, trace_b: str) -> dict | None:
 
 class DashboardHandler(BaseHTTPRequestHandler):
     store_path: Path = Path("store.jsonl")
+    anchors_path: Path | None = None
     fleet_root: str | None = None
     protocol_version = "HTTP/1.1"
 
@@ -638,17 +685,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send(200, (HERE / "index.html").read_bytes(),
                            "text/html; charset=utf-8")
             elif parsed.path == "/api/state":
-                self._json(200, build_state(self.store_path))
+                self._json(200, build_state(self.store_path, self.anchors_path))
             elif parsed.path == "/api/events":
                 qs = parse_qs(parsed.query)
                 after = int(qs.get("after_seq", ["0"])[0])
                 self._json(200, build_events_after(self.store_path, after))
             elif parsed.path == "/api/overview":
-                self._json(200, build_overview(self.store_path))
+                self._json(200, build_overview(self.store_path, self.anchors_path))
             elif parsed.path == "/api/agent":
                 qs = parse_qs(parsed.query)
                 source = qs.get("source", [""])[0]
-                payload = build_agent(self.store_path, source) if source else None
+                payload = build_agent(self.store_path, source, self.anchors_path) if source else None
                 if payload is None:
                     self._json(404, {"error": "no such agent type"})
                 else:
@@ -753,22 +800,37 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
 def make_server(store_path: str | Path, host: str = "127.0.0.1",
                 port: int = 8765,
-                fleet_root: str | None = None) -> ThreadingHTTPServer:
+                fleet_root: str | None = None,
+                anchors_path: str | Path | None = None) -> ThreadingHTTPServer:
     if fleet_root is None:
         fleet_root = os.environ.get("AGENTTRACE_FLEET_ROOT") or None
     handler = type("BoundDashboardHandler", (DashboardHandler,),
                    {"store_path": Path(store_path),
+                    "anchors_path": Path(anchors_path) if anchors_path else None,
                     "fleet_root": fleet_root})
     return ThreadingHTTPServer((host, port), handler)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dashboard.server", description=__doc__)
-    parser.add_argument("--store", required=True, help="AgentTrace store JSONL to view")
+    parser.add_argument("--store", help="AgentTrace store JSONL to view "
+                                        "(default: the path saved by `agenttrace setup`)")
+    parser.add_argument("--anchors", help="anchor log JSONL: shows signed-anchor "
+                                          "status in the header (verified when a "
+                                          "signing key is available; default: the "
+                                          "path saved by `agenttrace setup`)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(argv)
-    server = make_server(args.store, args.host, args.port)
+    if not args.store:
+        from agenttrace import config as config_mod
+        args.store = config_mod.default_store()
+        if not args.anchors:
+            args.anchors = config_mod.default_anchors()
+    if not args.store:
+        parser.error("no store given and none saved — run "
+                     "`agenttrace setup` first, or pass --store")
+    server = make_server(args.store, args.host, args.port, anchors_path=args.anchors)
     fleet = server.RequestHandlerClass.fleet_root
     print(f"AgentTrace dashboard (read-only) -> http://{args.host}:{args.port}/ "
           f"store={args.store} fleet_root={fleet or '(unset)'}", flush=True)

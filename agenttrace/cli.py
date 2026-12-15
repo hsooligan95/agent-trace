@@ -1,4 +1,4 @@
-"""AgentTrace CLI: ingest / verify / query / render / replay / diff.
+"""AgentTrace CLI: setup / demo / ingest / verify / anchor / query / render / replay / diff.
 
 Exit codes: 0 = success (for verify: chain intact); 1 = verification
 failed (broken at the reported seq); 2 = usage or schema error --
@@ -11,7 +11,9 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import config as config_mod
 from . import ingest as ingest_mod
+from . import setup as setup_mod
 from . import store as store_mod
 from .query import query_events, summarize_event
 from .render import render_timeline
@@ -26,6 +28,16 @@ INGESTORS = {
     "factoryfloor": ("factory-floor-agent trace JSONL", ingest_mod.ingest_factory_floor_trace),
     "chaos": ("agent-chaos report JSON", ingest_mod.ingest_chaos_report),
 }
+
+
+def cmd_setup(args) -> int:
+    return setup_mod.run_setup(yes=args.yes, store=args.store,
+                               anchors=args.anchors,
+                               environment=args.environment)
+
+
+def cmd_demo(args) -> int:
+    return setup_mod.run_demo(interactive=args.interactive)
 
 
 def cmd_ingest(args) -> int:
@@ -179,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("ingest", help="ingest producer artifacts into a store")
-    p.add_argument("--store", required=True)
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
     p.add_argument("--canary", help="agent-canary verdict JSON")
     p.add_argument("--gate", help="agent-gate audit JSONL")
     p.add_argument("--blastradius", help="blast-radius audit JSONL")
@@ -193,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_ingest)
 
     p = sub.add_parser("verify", help="verify a store's hash chain")
-    p.add_argument("--store", required=True)
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
     p.add_argument("--anchors",
                    help="anchor log to also check the signed chain head "
                         "against (strict mode; needs AGENTTRACE_SIGNING_KEY)")
@@ -201,15 +213,16 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("anchor", help="sign the store's chain head and "
                                       "append it to the anchor log")
-    p.add_argument("--store", required=True)
-    p.add_argument("--anchors", required=True,
-                   help="anchor log file (created if absent)")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors",
+                   help="anchor log file (created if absent; default: "
+                        "the path saved by `agenttrace setup`)")
     p.add_argument("--environment",
                    help="where this anchor was taken (ci / local / ...)")
     p.set_defaults(func=cmd_anchor)
 
     p = sub.add_parser("query", help="query events in a store")
-    p.add_argument("--store", required=True)
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
     p.add_argument("--trace-id")
     p.add_argument("--agent")
     p.add_argument("--source")
@@ -218,14 +231,14 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_query)
 
     p = sub.add_parser("render", help="render the one-page tree/timeline")
-    p.add_argument("--store", required=True)
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
     p.add_argument("--trace-id")
     p.add_argument("--out")
     p.set_defaults(func=cmd_render)
 
     p = sub.add_parser("replay", help="TraceReplay: step through a trace "
                                       "and reconstruct its state")
-    p.add_argument("--store", required=True)
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
     p.add_argument("--trace-id", required=True)
     p.add_argument("--upto-seq", type=int,
                    help="reconstruct state at this seq instead of the end")
@@ -233,9 +246,25 @@ def main(argv: list[str] | None = None) -> int:
                    help="print each event as it is stepped through")
     p.set_defaults(func=cmd_replay)
 
+    p = sub.add_parser("setup", help="first-run wizard: answer a few "
+                                     "plain questions, everything else "
+                                     "is set up for you")
+    p.add_argument("--yes", action="store_true",
+                   help="accept every default without asking")
+    p.add_argument("--store", help="where the audit record lives")
+    p.add_argument("--anchors", help="where the anchor log lives")
+    p.add_argument("--environment", help="name for this machine/setup")
+    p.set_defaults(func=cmd_setup)
+
+    p = sub.add_parser("demo", help="a self-contained narrated tour: "
+                                    "record, verify, tamper, sign")
+    p.add_argument("--interactive", action="store_true",
+                   help="pause for Enter between steps")
+    p.set_defaults(func=cmd_demo)
+
     p = sub.add_parser("diff", help="TraceReplay: diff two traces "
                                     "event-class by event-class")
-    p.add_argument("--store", required=True)
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
     p.add_argument("--trace-a", required=True)
     p.add_argument("--trace-b", required=True)
     p.add_argument("--store-b",
@@ -243,6 +272,22 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_diff)
 
     args = parser.parse_args(argv)
+    # Saved settings fill in the paths the user did not pass, so the
+    # everyday commands work bare after `agenttrace setup`.
+    if getattr(args, "store", None) is None and hasattr(args, "store"):
+        args.store = config_mod.default_store()
+    if getattr(args, "command", None) in ("ingest", "verify", "anchor",
+                                          "query", "render", "replay",
+                                          "diff") and not args.store:
+        parser.error("no store given and none saved — run "
+                     "`agenttrace setup` first, or pass --store")
+    if getattr(args, "command", None) == "anchor" and not args.anchors:
+        args.anchors = config_mod.default_anchors()
+        if not args.anchors:
+            parser.error("no anchor log given and none saved — run "
+                         "`agenttrace setup` first, or pass --anchors")
+    if getattr(args, "command", None) == "verify" and not args.anchors:
+        args.anchors = config_mod.default_anchors()
     try:
         return args.func(args)
     except SchemaError as exc:

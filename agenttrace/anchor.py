@@ -59,19 +59,28 @@ class AnchorResult:
 
 
 def key_from_env() -> str:
-    """Read and validate the signing key from the environment.
+    """Read and validate the signing key.
 
-    The key is never stored in the repo, the store, or the anchor log;
-    only a short fingerprint (key_id) is recorded, so a reader can
-    tell WHICH key signed an anchor without learning anything about
-    the key itself.
+    Resolution order: the AGENTTRACE_SIGNING_KEY environment variable
+    (CI and scripts), then the key file the setup wizard created at
+    ~/.agenttrace/signing-key (interactive use — the file is mode
+    600 and never enters the repo, the store, or the anchor log).
+    Only a short fingerprint (key_id) is ever recorded, so a reader
+    can tell WHICH key signed an anchor without learning anything
+    about the key itself.
     """
     key = os.environ.get(ENV_VAR, "")
     if not key:
-        raise ValueError(f"{ENV_VAR} is not set")
+        from . import config as config_mod
+        key_file = config_mod.key_path()
+        if key_file.exists():
+            key = key_file.read_text(encoding="utf-8").strip()
+    if not key:
+        raise ValueError(f"{ENV_VAR} is not set and no saved signing "
+                         "key exists (run `agenttrace setup`)")
     if len(key) < MIN_KEY_CHARS:
         raise ValueError(
-            f"{ENV_VAR} is too short ({len(key)} chars); "
+            f"signing key is too short ({len(key)} chars); "
             f"use at least {MIN_KEY_CHARS}")
     return key
 
@@ -283,8 +292,10 @@ def verify_against_anchors(store_path: str | Path,
                 f"anchored {entry['anchored_at']})",
                 log_result.anchors_checked, entry)
     # Pass 2: no exact match -- is the store an unanchored extension
-    # of some anchored prefix?
-    for entry in entries:
+    # of some anchored prefix? Newest first, so the reported
+    # extension is measured from the LATEST anchored prefix, not
+    # the oldest one that happens to match.
+    for entry in reversed(entries):
         if count > entry["event_count"]:
             prefix = events[:entry["event_count"]]
             if prefix and prefix[-1]["hash"] == entry["head"] and \

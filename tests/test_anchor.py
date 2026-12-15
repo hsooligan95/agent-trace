@@ -150,6 +150,8 @@ def test_short_key_rejected(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="too short"):
         anchor.key_from_env()
     monkeypatch.delenv(anchor.ENV_VAR)
+    # Isolate from any saved key file on this machine.
+    monkeypatch.setenv("AGENTTRACE_HOME", str(tmp_path / "no-home"))
     with pytest.raises(ValueError, match="not set"):
         anchor.key_from_env()
 

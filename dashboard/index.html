@@ -302,6 +302,7 @@
   <div class="spacer"></div>
   <span class="live" id="live"><span class="dot"></span><span id="livetxt">CONNECTING</span></span>
   <span class="pill" id="chain">CHAIN —</span>
+  <span class="pill" id="anchorpill" hidden>ANCHOR —</span>
 </header>
 
 <nav id="viewnav">
@@ -603,12 +604,25 @@ function updateLive(count){
   }
 }
 
-function updateChainPill(c){
+function updateChainPill(c, a){
   const pill = $("chain");
   if (c.status === "ok"){ pill.className = "pill ok"; pill.innerHTML = "CHAIN <b>VERIFIED</b> — " + c.count + " EVENTS"; }
   else if (c.status === "broken"){ pill.className = "pill broken"; pill.textContent = "CHAIN BROKEN @ SEQ " + c.broken_seq; }
   else if (c.status === "empty"){ pill.className = "pill"; pill.textContent = "CHAIN — EMPTY STORE"; }
   else { pill.className = "pill"; pill.textContent = "CHAIN " + c.status.toUpperCase(); }
+  const ap = $("anchorpill");
+  if (a === undefined){ /* other views carry no anchor data: leave the pill */ }
+  else if (!a){ ap.hidden = true; }
+  else {
+    ap.hidden = false;
+    ap.title = a.detail || "";
+    if (a.status === "verified"){ ap.className = "pill ok"; ap.innerHTML = "ANCHOR <b>SIGNED ✓</b> — " + a.anchored_events + " EVENTS"; }
+    else if (a.status === "recorded"){ ap.className = "pill"; ap.textContent = "ANCHOR RECORDED — " + a.anchored_events + " EVENTS (UNVERIFIED)"; }
+    else if (a.status === "extended"){ ap.className = "pill"; ap.textContent = "ANCHOR — STORE EXTENDS ANCHORED HEAD (" + a.anchored_events + ")"; }
+    else if (a.status === "failed"){ ap.className = "pill broken"; ap.textContent = "ANCHOR FAILED"; }
+    else if (a.status === "none"){ ap.className = "pill"; ap.textContent = "ANCHOR — NONE RECORDED"; }
+    else { ap.className = "pill"; ap.textContent = "ANCHOR " + a.status.toUpperCase(); }
+  }
 }
 
 function sparkSVG(buckets, tone){
@@ -754,7 +768,7 @@ function choiceClass(choice){
 
 /* ---- topology view (the original single-trace page, demoted) ---- */
 function render(st){
-  updateChainPill(st.chain);
+  updateChainPill(st.chain, st.anchors);
   $("trace").textContent = st.active_trace || "—";
   $("count").textContent = st.events;
   const prod = (st.nodes || []).filter(n => n.events > 0).length;
@@ -1261,7 +1275,7 @@ document.addEventListener("keydown", e => {
 const STATUS_TONE = {blocked:"#e5534b", running:"#43b581", idle:"#49525f"};
 
 function renderOverview(ov){
-  updateChainPill(ov.chain);
+  updateChainPill(ov.chain, ov.anchors);
   $("nav-store").textContent = ov.store || "";
 
   // needs attention FIRST: incidents + pending approvals, all traces
@@ -1359,7 +1373,7 @@ function resetAgFilters(){
 }
 
 function renderAgent(ag){
-  updateChainPill(ag.chain);
+  updateChainPill(ag.chain, ag.anchors);
   $("ag-name").textContent = ag.source;
   $("ag-role").textContent = ag.role || "";
   $("ag-meta").innerHTML =
