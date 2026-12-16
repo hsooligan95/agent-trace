@@ -40,7 +40,7 @@ Regulation is the tailwind, not the pitch: the pitch is that when a customer or 
 
 ## The combination
 
-Tamper-evident agent records are not new, and AgentTrace does not claim otherwise (the full peer accounting is in [Honest limits](#how-this-differs-from-tracing--observability-tools) below). The defensible claim is a specific combination, working in one runnable system:
+Tamper-evident agent records are not new, and AgentTrace does not claim otherwise (the full capability accounting is in [The full stack](#how-this-differs-from-tracing--observability-tools) below). The defensible claim is a specific combination, working in one runnable system:
 
 - hash chain + signed, externally anchored heads + fenced decision records + redaction at capture;
 - an evidence set (store, anchor log, witness log) an assessor verifies independently, with public-key anchors that need no shared secret;
