@@ -20,44 +20,55 @@ agenttrace dashboard   # see your record in the browser
 
 Details and every option: [Quickstart](#quickstart) below.
 
-## Watch it set up
+## Why now
 
-Setting up is a conversation, not a config file. `agenttrace integrate` explains every setting before it asks about it, generates the per-project scripts, runs your command once, and walks through what the verification result means. Prefer to watch? The [narrated step-by-step setup video](https://hsooligan95.github.io/pilot.html) (87 seconds) walks the same run on the pilot page:
+The duties are dated now, and the control language assessors use is settled:
 
-![The integrate wizard, wiring up the Roth IRA converter end to end](docs/images/setup.gif)
+- **EU AI Act.** High-risk AI systems carry automatic-logging and log-retention duties. Under Regulation (EU) 2026/1744, those duties apply from **2 December 2027** for Annex III high-risk systems and **2 August 2028** for Annex I systems. The Act requires logs and at least six months' retention — it does **not** require tamper-evidence, and this project never claims it does.
+- **NIST SP 800-53 AU-9** (Protection of Audit Information) is the control hook: audit records must be protected from unauthorized modification and deletion. A hash-chained record with signed, externally anchored heads is a direct, demonstrable answer to AU-9 — an assessor can re-run the verification instead of taking the operator's word.
+- **AWS Assurance (GA December 2026)** auto-collects compliance evidence for AWS resources, agents included, mapped to thousands of controls. It collects evidence *about* the environment; it does not make the agent run record itself tamper-evident or verifiable off-platform by a third party. That record is the gap AgentTrace fills.
 
-The first-run wizard (`agenttrace setup`) and the 60-second tour (`agenttrace demo`):
+Regulation is the tailwind, not the pitch: the pitch is that when a customer or assessor asks *"prove what your agent did — and prove the record wasn't altered,"* "trust our logs" stops being an answer.
 
-![agenttrace setup — a few plain questions, then everything just works](docs/images/setup-wizard.png)
+## Production proof
 
-![agenttrace demo — record, verify, tamper caught at the exact event, signed head](docs/images/demo-tour.png)
+- **830-test suite**, green — including the Rust-verifier agreement test and an adversarial fuzz battery (below).
+- **Running in production** on the maintainer's own agent swarm: a record of **1,982 events**, signed and anchored daily. Every anchor records a measured signer-isolation grade — honestly graded **co-located** for this same-user setup, in the anchor, under the signature.
+- **One anchor is published to the public Sigstore Rekor transparency log** (log index **4430772253**), with its RFC 6962 inclusion proof and the log-signed checkpoint both verified end to end — a witness nobody here controls.
+- **A 50,000-event record verifies in ~1.8 s**, measured on the development VM (method, machine, and limits in [docs/PERFORMANCE.md](docs/PERFORMANCE.md)).
+- **Fuzz battery: ~370 adversarial probes** across every verifier surface — malformed, truncated, type-confused, and signature-edge inputs — with **0 false VERIFIED** verdicts.
 
-The full integrate transcript as a still: [docs/images/integrate-wizard.png](docs/images/integrate-wizard.png).
+## The combination
 
-## Architecture
+Tamper-evident agent records are not new, and AgentTrace does not claim otherwise (the full peer accounting is in [Honest limits](#how-this-differs-from-tracing--observability-tools) below). The defensible claim is a specific combination, working in one runnable system:
 
-One run, six stops — capture, chain, sign, witness, verify, evidence. The [live version of this diagram](https://hsooligan95.github.io/#architecture) is interactive: click each stop for what it proves and where its honesty runs out, or trace a real run through it.
+- hash chain + signed, externally anchored heads + fenced decision records + redaction at capture;
+- an evidence set (store, anchor log, witness log) an assessor verifies independently, with public-key anchors that need no shared secret;
+- the audit-axis machinery around it: a security questionnaire answered from the record's live verified state, sealed per-customer cost totals, per-subject crypto-shredded erasure with a standalone re-verification report, retention recorded as a policy event with the EU AI Act Art. 19 floor, deterministic replay verdicts, SIEM and OpenTelemetry exports that carry the verdict with the data, an in-toto/DSSE attestation of the verification itself, a self-verifying HTML evidence pack, measured signer-isolation grades, and capture-completeness verdicts that can report an intact record as INCOMPLETE;
+- and the **verifier-of-verifiers position**: AgentTrace also verifies signed artifacts it did not produce — Tracekit `.tkb` bundles, Logsiegel inclusion receipts, and agent-governance / Nobulex / Acta receipt chains — each checked against keys the assessor pins out-of-band, never keys the artifact carries. An assessor does not have to standardize on one producer to verify evidence.
 
-```mermaid
-flowchart LR
-    A["Capture<br/>wrapper · drop file · emitter"] --> B["Chain<br/>hash-chained store you own"]
-    B --> C["Sign<br/>Ed25519-signed anchor"]
-    C --> D["Witness<br/>public witness log"]
-    B --> E["Verify<br/>CLI · Rust verifier · dashboard"]
-    C --> E
-    D --> E
-    E --> F["Evidence<br/>NIST 800-53 · EU AI Act Art. 12 pack"]
-```
+The narrowed erasure claim, stated exactly: per-subject granularity plus a standalone erasure verification report. Crypto-shredding itself is shipped by peers (Logsiegel, Tracekit) and is not claimed as a differentiator on its own. And the honest gap: Tracekit ships a pre-execution policy gate — it decides tool calls before they run. AgentTrace does not have one: **AgentTrace records and proves; it does not gate execution.**
 
-## Wiring it into an existing project
+## Feature matrix
 
-```bash
-agenttrace integrate    # a guided setup that explains every setting
-```
+Cells are scored from the December 2026 documentation-level audit and hands-on peer verification summarized in [docs/ROADMAP.md](docs/ROADMAP.md); "Not documented" means the vendor's own documentation does not claim it, not that it is impossible.
 
-The wizard changes nothing in the project's code. It asks six questions — where the integration lives, which folder commands run in, the source name stamped on events, the command to trace, whether to sign, whether to sign after every run — and explains what each setting means and what happens with the default before you answer. It then creates one integration folder holding the configuration (`integration.json`, in the open), the record (`store.jsonl`), its signed anchors, and two scripts: `<name>-trace.sh` (run the configured command — or any command — traced) and `<name>-verify.sh` (check chain + signature, from anywhere). If you give it a command, it offers to run it immediately as the record's first entry and walks through what the verification result means.
-
-It is running in production on the Roth IRA converter (a finance tool, not an agent): its scenario runs and test suites land in one signed record, so any reported projection can be re-verified against the exact inputs and code path that produced it.
+| Capability | AgentTrace | Observability platforms (Langfuse class) | Tracekit |
+|---|---|---|---|
+| Tamper-evident run record (hash chain + signed heads) | Yes | No — editable database rows; audit logs cover admin actions, not the run record | Yes — matched core |
+| **Pre-execution policy gate** (decide tool calls before they run) | **No — records and proves; does not gate execution** | No | **Yes — its core** |
+| Questionnaire answered from live verified state | Yes — unanswered questions report NOT EVIDENCED; a broken chain degrades every answer | No | Not documented |
+| Sealed per-customer cost totals | Yes — totals + Merkle root sealed in the record, re-derived at verification | Cost views, not sealed or re-derived | Not documented |
+| Per-subject crypto-shredding + erasure verification report | Yes — per-subject keys; standalone report re-proves a completed erasure | No | Partial — per-run vault key-destruction erasure with a signed erasure record; per-subject granularity and a standalone re-verification report not documented |
+| Retention-as-record, with Art. 19 floor | Yes — retention is a signed policy event in the record, compared against the floor | Mutable, plan-tiered setting | Not documented |
+| Deterministic replay verdict | Yes — decisions re-derived from recorded inputs: VERIFIED / DIVERGED / UNVERIFIABLE | Debug replay; no decision re-derivation verdict | Causal ablation replay — a different mechanism |
+| SIEM export | Yes — anchors as CEF / Splunk HEC events, each carrying its live verdict (a failed anchor exports as FAILED) | Not documented | Not documented |
+| in-toto / DSSE attestation of the verification | Yes — optionally signed with the record's own Ed25519 key | No | Not documented |
+| Self-verifying HTML evidence pack | Yes — the pack re-checks the record in the assessor's own browser | No | Offline / browser verification of its own bundles; no self-verifying HTML evidence pack documented |
+| Signer-isolation grading | Yes — measured at anchor time, recorded in the anchor, never self-declared | No | Yes — recorded as a graded property |
+| Capture-completeness verdicts | Yes — COMPLETE / INCOMPLETE / NOT ATTESTED, re-derived from the record itself | No | Partial — signed capture-gap events against a tenant run-set registry |
+| Interop verifiers (verify other producers' artifacts) | Yes — Tracekit bundles, Logsiegel receipts, agent-governance / Nobulex / Acta receipt chains, against assessor-pinned keys | No | Verifies its own format |
+| Live public Rekor anchor | Yes — production anchor in the public log (index 4430772253), inclusion + checkpoint verified | No | Experimental and off by default; public witness not deployed |
 
 ## Quickstart
 
@@ -110,6 +121,55 @@ The drill additionally needs blast-radius's dependencies (it drives the real bla
 .venv/bin/pip install -r ../blast-radius/requirements.txt
 .venv/bin/python drill/run_drill.py   # outputs in drill/output/<trace-id>/
 ```
+
+## See it verify — including records it didn't make
+
+Verification reporting a record **intact but INCOMPLETE**: the chain checks out, and the capture-completeness verdict still says so, naming the attested runs that fall short:
+
+![agenttrace verify reporting an intact record as INCOMPLETE under its capture-completeness attestation](docs/images/verify-completeness.gif)
+
+AgentTrace verifying a signed artifact it did not produce — a peer's bundle checked against assessor-pinned keys, not keys the artifact carries:
+
+![agenttrace verify-bundle checking a Tracekit bundle against a pinned trust config](docs/images/interop-verify.gif)
+
+## Watch it set up
+
+Setting up is a conversation, not a config file. `agenttrace integrate` explains every setting before it asks about it, generates the per-project scripts, runs your command once, and walks through what the verification result means. Prefer to watch? The [narrated step-by-step setup video](https://hsooligan95.github.io/pilot.html) (87 seconds) walks the same run on the pilot page:
+
+![The integrate wizard, wiring up the Roth IRA converter end to end](docs/images/setup.gif)
+
+The first-run wizard (`agenttrace setup`) and the 60-second tour (`agenttrace demo`):
+
+![agenttrace setup — a few plain questions, then everything just works](docs/images/setup-wizard.png)
+
+![agenttrace demo — record, verify, tamper caught at the exact event, signed head](docs/images/demo-tour.png)
+
+The full integrate transcript as a still: [docs/images/integrate-wizard.png](docs/images/integrate-wizard.png).
+
+## Architecture
+
+One run, six stops — capture, chain, sign, witness, verify, evidence. The [live version of this diagram](https://hsooligan95.github.io/#architecture) is interactive: click each stop for what it proves and where its honesty runs out, or trace a real run through it.
+
+```mermaid
+flowchart LR
+    A["Capture<br/>wrapper · drop file · emitter"] --> B["Chain<br/>hash-chained store you own"]
+    B --> C["Sign<br/>Ed25519-signed anchor"]
+    C --> D["Witness<br/>public witness log"]
+    B --> E["Verify<br/>CLI · Rust verifier · dashboard"]
+    C --> E
+    D --> E
+    E --> F["Evidence<br/>NIST 800-53 · EU AI Act Art. 12 pack"]
+```
+
+## Wiring it into an existing project
+
+```bash
+agenttrace integrate    # a guided setup that explains every setting
+```
+
+The wizard changes nothing in the project's code. It asks six questions — where the integration lives, which folder commands run in, the source name stamped on events, the command to trace, whether to sign, whether to sign after every run — and explains what each setting means and what happens with the default before you answer. It then creates one integration folder holding the configuration (`integration.json`, in the open), the record (`store.jsonl`), its signed anchors, and two scripts: `<name>-trace.sh` (run the configured command — or any command — traced) and `<name>-verify.sh` (check chain + signature, from anywhere). If you give it a command, it offers to run it immediately as the record's first entry and walks through what the verification result means.
+
+It is running in production on the Roth IRA converter (a finance tool, not an agent): its scenario runs and test suites land in one signed record, so any reported projection can be re-verified against the exact inputs and code path that produced it.
 
 ## Documentation
 
