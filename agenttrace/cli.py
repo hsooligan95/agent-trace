@@ -2,7 +2,7 @@
 witness / query / render / replay / diff / evidence / bundle / prove /
 coverage / policy / approve / provenance / cost / erase /
 replay-verdict / questionnaire / retention / redact-report /
-export-otel / export-siem / attestation / access. Run with
+export-otel / export-siem / attestation / access / verify-bundle. Run with
 no command for a plain-language home screen.
 
 Exit codes: 0 = success (for verify: chain intact); 1 = verification
@@ -42,7 +42,8 @@ COMMANDS = ("setup", "integrate", "demo", "dashboard", "verify", "anchor",
             "evidence", "bundle", "prove", "coverage", "policy",
             "approve", "provenance", "cost", "erase", "replay-verdict",
             "questionnaire", "retention", "redact-report", "export-otel",
-            "export-siem", "attestation", "access")
+            "export-siem", "attestation", "access",
+            "verify-logsiegel-receipt", "verify-receipt", "verify-bundle")
 
 
 class FriendlyParser(argparse.ArgumentParser):
@@ -333,6 +334,36 @@ def cmd_prove(args) -> int:
     return 0
 
 
+def cmd_verify_logsiegel_receipt(args) -> int:
+    import json as _json
+    from . import logsiegel as logsiegel_mod
+    try:
+        verdict = logsiegel_mod.verify_logsiegel_receipt_file(
+            args.file, args.trust)
+    except ValueError as exc:
+        print(f"trust file error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(_json.dumps(verdict.to_dict(), indent=2))
+    else:
+        print(f"Logsiegel receipt: {verdict.verdict}"
+              + (f" — failed check: {verdict.check}"
+                 if verdict.check and verdict.verdict == logsiegel_mod.FAILED
+                 else ""))
+        for c in verdict.checks:
+            print(f"  {'ok' if c['ok'] else 'FAIL'}  {c['check']}: "
+                  f"{c['detail']}")
+        if verdict.detail:
+            print(f"  {verdict.detail}")
+        if verdict.key_fingerprint:
+            print(f"  pinned key: {verdict.key_fingerprint}")
+    if verdict.verdict == logsiegel_mod.VERIFIED:
+        return 0
+    if verdict.verdict == logsiegel_mod.MALFORMED:
+        return 2
+    return 1
+
+
 def cmd_coverage(args) -> int:
     from . import attest as attest_mod
     expected = attest_mod.load_expectations(args.expect)
@@ -516,6 +547,59 @@ def cmd_attestation(args) -> int:
           f"{'DSSE-signed, key ' + str(summary['key_id']) if summary['signed'] else 'unsigned statement'})",
           file=sys.stderr)
     return 0 if summary["chain_ok"] else 1
+
+
+def cmd_verify_receipt(args) -> int:
+    from . import receipts as receipts_mod
+    report = receipts_mod.verify_file(args.file, args.trust)
+    for r in report.results:
+        status = "OK" if r.ok else "FAILED"
+        check = f" [{r.failed_check}]" if r.failed_check else ""
+        print(f"receipt {r.index}: {status}{check} ({r.shape}) "
+              f"{r.detail}")
+    if report.verdict == "MALFORMED":
+        print(f"verdict: MALFORMED — {report.detail}")
+        return 2
+    print(f"verdict: {report.verdict} — {report.detail}")
+    return 0 if report.verdict == "VERIFIED" else 1
+
+
+def cmd_verify_bundle(args) -> int:
+    from . import tkb as tkb_mod
+    if not args.trust:
+        print("verify-bundle needs a pinned trust config (--trust "
+              "FILE): keys inside the bundle are never self-trusted",
+              file=sys.stderr)
+        return 2
+    try:
+        verdict = tkb_mod.verify_bundle(args.file, args.trust)
+    except (ValueError, OSError) as exc:
+        print(f"cannot verify bundle: {exc}", file=sys.stderr)
+        return 2
+    for name, ok, detail in verdict.checks:
+        print(f"  {name}: {'pass' if ok else 'FAIL'} — {detail}")
+    for note in verdict.unchecked:
+        print(f"  not verified: {note}")
+    print(f"Bundle {verdict.headline()}"
+          + (f" — {verdict.detail}" if verdict.detail
+             and verdict.verdict != "TAMPERED" else "")
+          + (f" ({verdict.records} record(s), tree size "
+             f"{verdict.tree_size})" if verdict.ok else ""))
+    if verdict.ok and verdict.isolation == "same-user":
+        print("NOT PROOF AGAINST THE AGENT: signer isolation is "
+              "same-user — in this setup the agent could reach the "
+              "signing key (the bundle's own recorded grade).")
+    if args.record:
+        if not args.store:
+            print("recording the verdict needs a store (--store or "
+                  "a saved one)", file=sys.stderr)
+            return 2
+        ev = tkb_mod.record_bundle_verdict(
+            args.store, verdict, Path(args.file).name)
+        print(f"verdict recorded in the record at seq {ev['seq']} "
+              f"(signed at the next anchor)")
+    return {"VERIFIED": 0, "TAMPERED": 1, "FAILED": 1,
+            "UNSUPPORTED": 3}[verdict.verdict]
 
 
 def cmd_access(args) -> int:
@@ -1189,6 +1273,23 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", help="write the attestation here (default: stdout)")
     p.set_defaults(func=cmd_attestation)
 
+    p = sub.add_parser("verify-receipt", help="verify receipts produced "
+                                              "by SOMEONE ELSE (Nobulex / "
+                                              "agent-governance bilateral "
+                                              "receipts and the conformance "
+                                              "suite shapes), offline, "
+                                              "against keys pinned in a "
+                                              "local trust file — a key "
+                                              "inside the receipt is never "
+                                              "trusted")
+    p.add_argument("file", help="receipt file: one JSON receipt, a "
+                                "JSON array, or a JSONL receipt chain")
+    p.add_argument("--trust", help="trust file pinning signer keys "
+                                   "out-of-band: {\"keys\": {\"<kid>\": "
+                                   "{\"public_key_hex\": \"...\"}}}; "
+                                   "without it nothing verifies")
+    p.set_defaults(func=cmd_verify_receipt)
+
     p = sub.add_parser("access", help="show the record's evidence-access "
                                       "log: who generated which "
                                       "assessor artifact, when, from "
@@ -1208,6 +1309,24 @@ def main(argv: list[str] | None = None) -> int:
                    help="verify a proof file instead of generating one "
                         "(needs nothing but the file for Ed25519 anchors)")
     p.set_defaults(func=cmd_prove)
+
+    p = sub.add_parser("verify-logsiegel-receipt",
+                       help="verify a Logsiegel single-entry receipt "
+                            "(a third-party producer's entry + RFC 6962 "
+                            "inclusion proof + signed checkpoint) "
+                            "offline, against a checkpoint key YOU pin "
+                            "in a local trust file — never a key that "
+                            "arrives with the receipt")
+    p.add_argument("file", help="the receipt JSON file")
+    p.add_argument("--trust", metavar="TRUSTFILE",
+                   help="local trust file pinning the log's Ed25519 "
+                        "checkpoint key: a PEM public key, a raw-key "
+                        "hex file, or JSON {\"origin\": ..., "
+                        "\"public_key\": ...}; without it the verdict "
+                        "is UNVERIFIED")
+    p.add_argument("--json", action="store_true",
+                   help="print the verdict as JSON")
+    p.set_defaults(func=cmd_verify_logsiegel_receipt)
 
     p = sub.add_parser("coverage", help="check which expected sources "
                                         "actually reported — and record "
@@ -1245,6 +1364,26 @@ def main(argv: list[str] | None = None) -> int:
                    required=True)
     p.add_argument("--note")
     p.set_defaults(func=cmd_approve)
+
+    p = sub.add_parser("verify-bundle", help="verify a Tracekit "
+                                             ".tkb bundle — a record "
+                                             "AgentTrace did not "
+                                             "produce — under a pinned "
+                                             "trust config (verification "
+                                             "only; nothing is imported)")
+    p.add_argument("file", help="the .tkb bundle to verify")
+    p.add_argument("--trust", required=True,
+                   help="pinned trust config JSON (log + witness keys "
+                        "obtained out-of-band; keys inside the bundle "
+                        "are never self-trusted)")
+    p.add_argument("--record", action="store_true",
+                   help="append the verdict to an AgentTrace store "
+                        "as an attested event (the verdict enters the "
+                        "record; the bundle's records never do)")
+    p.add_argument("--store", help="store JSONL for --record "
+                                   "(default: the path saved by "
+                                   "`agenttrace setup`)")
+    p.set_defaults(func=cmd_verify_bundle)
 
     p = sub.add_parser("query", help="query events in a store")
     p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")

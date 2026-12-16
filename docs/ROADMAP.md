@@ -69,9 +69,15 @@ is real; so are the counterarguments, which are listed with the plan.
   verifies end to end. Verified live against the production
   swarm anchor's entry (log index 4430772253).
   (spec: ci/REKOR_CHECKPOINT_SPEC.md) — DIFFERENTIATED: no
-  observability product documents anchored-record verification
-  at all; Sigstore's own clients verify checkpoints, but not as
-  part of an agent-record audit chain.
+  docs-checked observability product documents anchored-record
+  verification at all; checkpoint verification inside an
+  agent-record audit chain is also Tracekit's core design
+  (RFC 6962 + C2SP cosigned checkpoints). AgentTrace's
+  differentiation here is a live, cited production anchor
+  (log index 4430772253) with inclusion + checkpoint verified
+  end to end — Tracekit's Rekor anchoring is experimental and
+  off by default and its public witness is not deployed —
+  plus the surrounding combination in one system.
 - **Security-questionnaire mapper (CAIQ/SIG-style)** — 15 control
   questions answered from the record's live verified state, each
   with its evidence pointer; anything the record cannot support
@@ -94,15 +100,23 @@ is real; so are the counterarguments, which are listed with the plan.
   dependency) ending in a signature block with the head hash,
   anchor reference and verdict printed for cross-checking; a NOT
   VERIFIED pack is stamped so it cannot look signable.
-  (`agenttrace evidence --format pdf`) — DIFFERENTIATED: the
-  closest peer ships a self-verifying HTML report; no
+  (`agenttrace evidence --format pdf`) — DIFFERENTIATED: no
   docs-checked vendor ships a signable PDF pack.
 - **Erasure verification report** — every `erasure_receipt` in a
   record re-verified (chain intact, destroyed key absent by
   fingerprint, envelopes still undecryptable, counts matching)
   as a standalone attestation with the method's limits stated.
-  (`agenttrace erase report`) — UNIQUE among the docs-checked
-  set: none documents re-verifying a completed erasure.
+  (`agenttrace erase report`) — DIFFERENTIATED: crypto-shredded
+  erasure itself is not unique — Logsiegel ships per-entry
+  key-deletion shredding (the log stays byte-identical and
+  verify still passes) and Tracekit ships per-run vault
+  key-destruction erasure with a signed erasure record.
+  Neither documents a standalone erasure verification report,
+  and neither documents per-subject shredding: on the evidence
+  opened, what is undocumented elsewhere is AgentTrace's
+  per-subject granularity plus this standalone report
+  re-proving a completed erasure (destroyed key absent by
+  fingerprint, envelopes still undecryptable, counts matching).
 - **Sealed costs in the dashboard** — the overview re-verifies
   the record's cost seal and shows its per-customer totals; a
   drifted seal shows SEAL UNVERIFIED, and a record with no seal
@@ -138,10 +152,15 @@ is real; so are the counterarguments, which are listed with the plan.
   captured, and a `_meta` traceparent (SEP-414) is preserved.
   Pure dict processing — no MCP SDK. (`agenttrace.producers.mcp`,
   `agenttrace ingest --mcp`) — DIFFERENTIATED: the MCP spec has
-  no native audit record (its own issue tracker asks for signed,
-  immutable audit trails — modelcontextprotocol #178 — and MCP
-  server SDKs field requests for audit logging hooks, csharp-sdk
-  #359); nobody ships the signed-record answer.
+  no native audit record (modelcontextprotocol #178, which asked
+  for signed, immutable audit trails, was closed not_planned —
+  a demand signal, not a live ask — and MCP server SDKs field
+  requests for audit logging hooks, csharp-sdk #359); peers do
+  ship signed MCP records — Tracekit ships LangChain + MCP
+  producers and AEVS ships signed MCP receipts. AgentTrace's
+  differentiation is the MCP record feeding the full evidence
+  system — anchoring, provenance, questionnaire, erasure — in
+  one record.
 - **OpenTelemetry GenAI exporter** — the record as OTLP/JSON
   spans for the observability stack a team already runs: one
   `invoke_agent` root per trace, `execute_tool` children, every
@@ -182,6 +201,59 @@ is real; so are the counterarguments, which are listed with the plan.
   themselves, verifiable offline from the files alone, is
   documented for none of the checked vendors.
 
+- **External receipt verification** — receipts AgentTrace did
+  not produce, verified offline: the bilateral receipt chains
+  proposed for Microsoft's agent-governance-toolkit (#1249), the
+  Nobulex `decision_receipt` conformance shape, and Acta
+  envelopes — RFC 8785 (JCS) canonicalization, Ed25519
+  signatures, chain linkage, keys pinned from a local trust file
+  only. Proven against published cross-implementation test
+  vectors. (`agenttrace verify-receipt`;
+  spec: ci/RECEIPT_VERIFY_SPEC.md) — DIFFERENTIATED: the
+  governance toolkits ask for receipts "verifiable without
+  trusting the operator"; an independent verifier for them,
+  inside an evidence system, is documented for none of the
+  checked vendors. Honest limit: the bilateral profile itself
+  is a proposal with no published example receipt — that shape
+  is implemented from the proposal text and makes no
+  cross-implementation claim; the conformance shapes carry the
+  interop proof.
+- **Tracekit bundle verification** — a peer's `.tkb` bundle
+  verified under the assessor's pinned trust config: JCS record
+  hashes and signatures, key-epoch timeline, C2SP cosigned
+  checkpoint, witness quorum, RFC 6962 inclusion; tampering is
+  named at the record, and format features outside the verified
+  subset report UNSUPPORTED rather than a guessed pass. The
+  verdict can be recorded as an attested event in a record.
+  Proven against Tracekit's published golden bundles and
+  conformance negatives, hash-checked against its own pinned
+  expectations. (`agenttrace verify-bundle`;
+  spec: ci/TKB_VERIFY_SPEC.md) — DIFFERENTIATED: interop at
+  the assessor boundary — verifying a peer's evidence instead
+  of demanding the peer's users switch tools. Verification
+  only, deliberately: a .tkb carries commitments, not content,
+  so there is nothing to import but the verdict.
+- **Logsiegel receipt verification** — a Logsiegel single-entry
+  receipt (entry + RFC 6962 inclusion proof + signed
+  checkpoint) verified against a log key pinned out-of-band;
+  no pinned key, no VERIFIED. Proven against Logsiegel's
+  published reference fixtures. (`agenttrace
+  verify-logsiegel-receipt`; spec:
+  ci/LOGSIEGEL_RECEIPT_SPEC.md) — DIFFERENTIATED as part of
+  the multi-producer verification set above; on its own it is
+  a small, exact verifier.
+
+  Also gated and **rejected** this cycle, with evidence: a
+  pre-execution policy gate (Tracekit's core — a different
+  product axis; AgentTrace records and proves, it does not
+  gate execution, and the honest docs now say so); full .tkb
+  import/merge (bundles carry commitments, not content — no
+  concrete user reason); AEVS receipt verification (its
+  verification is a hosted API call, which contradicts the
+  offline, pinned-key model); an MCP-native receipt format
+  (modelcontextprotocol #178 was closed not_planned with no
+  implementable format).
+
 ## Next
 
 - **PyPI publication.** The package is release-ready (artifacts
@@ -189,9 +261,11 @@ is real; so are the counterarguments, which are listed with the plan.
   the full demo); publishing needs the maintainer's PyPI token —
   the one step that cannot be automated from here.
 - **Buyer evidence before more mechanism.** The Critic's standing
-  verdict — the combination is unowned, the buyer evidence is
-  zero — still governs: the hosted evidence vault stays sequenced
-  after pilot signal, deliberately not built.
+  verdict — in the Critic's words, "the combination is unowned"
+  (read scoped: no opened competitor ships the full combination
+  as one system), and the buyer evidence is zero — still
+  governs: the hosted evidence vault stays sequenced after
+  pilot signal, deliberately not built.
 
 ## The counterarguments, kept on purpose
 
@@ -206,9 +280,13 @@ is real; so are the counterarguments, which are listed with the plan.
   evidence: practitioners ask for exportable evidence, retention,
   replay and cost — outcomes, not mechanisms. The product sells
   outcomes; the cryptography is how it keeps the promise.
-- halo-record exists and is good, and Tracekit (2026) claims
+- halo-record exists and is good, and Tracekit (2026) ships
   signed, hash-chained, witness-cosigned records with
-  offline-verifiable bundles — the axis has real peers now.
+  offline-verifiable bundles — verified hands-on this cycle
+  against its published golden bundles — plus a pre-execution
+  policy gate and graded signer isolation that AgentTrace
+  does not have. Logsiegel ships crypto-shredding with
+  inclusion receipts. The axis has real peers now.
   The defensible ground is the combination as one runnable,
   verifiable system — RFC 3161, public Rekor anchoring, sealed
   costs, provable erasure, the questionnaire mapper,

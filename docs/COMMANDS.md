@@ -721,6 +721,58 @@ verifies the access log's own chain — an edited or deleted receipt
 fails verification, naming the seq. (A record with no access log
 verifies as "no access log": absence is not corruption.)
 
+## verify-receipt — third-party agent-governance receipts
+
+```bash
+agenttrace verify-receipt FILE [--trust TRUSTFILE]
+```
+
+Verifies signed receipts AgentTrace did not produce: the bilateral
+receipt chains proposed for Microsoft's agent-governance-toolkit
+(#1249), the Nobulex `decision_receipt` conformance shape, and Acta
+envelopes. Each receipt's Ed25519 signatures are checked over the
+RFC 8785 (JCS) canonical form, the receipt chain linkage
+(`previousReceiptHash`) is re-derived, and the covenant hash can be
+pinned. Keys come **only** from the local trust file — a key
+embedded in the receipt file is never trusted. Verdicts are
+VERIFIED / FAILED (naming the check and receipt index) /
+MALFORMED; exit 0 / 1 / 2. Verification proves signatures and
+linkage under the pinned keys — not that the underlying action
+happened (spec: [../ci/RECEIPT_VERIFY_SPEC.md](../ci/RECEIPT_VERIFY_SPEC.md)).
+
+## verify-bundle — a Tracekit .tkb bundle
+
+```bash
+agenttrace verify-bundle FILE --trust TRUSTFILE [--record --store S]
+```
+
+Verifies a Tracekit `.tkb` bundle under a pinned trust config:
+manifest hashes, JCS record hashes and Ed25519 signatures, the
+run chain and key-epoch timeline, the C2SP checkpoint note against
+the **pinned** log key, witness cosignature quorum, and RFC 6962
+inclusion for key records and run boundaries. Verdicts are
+VERIFIED / TAMPERED (naming the record) / FAILED (naming the
+check) / UNSUPPORTED (v1 bundles, run-set bundles, and features
+past the verified subset — declared, never guessed). Signer
+isolation is reported verbatim from the bundle. `--record`
+appends the verdict to a record as an attested `tkb_verdict`
+event. Bundle keys are never self-trusted (spec:
+[../ci/TKB_VERIFY_SPEC.md](../ci/TKB_VERIFY_SPEC.md)).
+
+## verify-logsiegel-receipt — a Logsiegel inclusion receipt
+
+```bash
+agenttrace verify-logsiegel-receipt FILE [--trust TRUSTFILE] [--json]
+```
+
+Verifies a Logsiegel single-entry receipt: the entry, its
+RFC 6962 inclusion proof, and the Ed25519-signed checkpoint,
+checked against a log key pinned out-of-band (PEM, raw hex, or a
+JSON trust file). Without a pinned key the verdict is UNVERIFIED,
+never VERIFIED. It proves inclusion of one entry in a signed
+tree — nothing about the entry's truth or the log's completeness
+(spec: [../ci/LOGSIEGEL_RECEIPT_SPEC.md](../ci/LOGSIEGEL_RECEIPT_SPEC.md)).
+
 ## Framework producers — LangChain, CrewAI and MCP (library)
 
 Not CLI subcommands: importable producers that write framework

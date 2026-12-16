@@ -196,6 +196,9 @@ Each layer catches the forgery the previous layer cannot.
 | OTel / SIEM export | The exported spans/events faithfully carry the record's hashes and the verification verdict computed at export time; an anchor that fails verification exports as FAILED. | That the receiving stack preserves them — once exported, the spans are ordinary telemetry again; the record remains the evidence. |
 | in-toto attestation | The signer attested, at the stated time, that this record head produced this verification verdict — checkable with standard DSSE/in-toto tooling. | Anything beyond the verdict: the predicate reports the check, it does not re-make the record true. |
 | Access receipt | This actor generated this artifact (named, with its SHA-256) from this store head at this time, in a chain whose edits are detectable. | That the artifact was delivered, read, or acted on — the log covers generation, not distribution. |
+| Third-party receipt verdict | The receipts' signatures verify under keys pinned out-of-band, their hashes bind the stated inputs/results/covenant, and the chain linkage re-derives. | That the underlying action happened, or that the covenant was wise — verification covers signatures and linkage, not the world. |
+| .tkb bundle verdict | The bundle's records, key timeline, cosigned checkpoint and inclusion proofs verify under the assessor's pinned trust config; tampering is named at the record. | The truth of the recorded payloads, or anything the bundle format carries as commitments rather than content. Features outside the verified subset report UNSUPPORTED, never a guessed pass. |
+| Logsiegel receipt verdict | This entry is included in the tree the pinned log key signed, at the stated size and root. | The entry's truth, its timestamp, or the log's completeness — one inclusion proof covers one entry. |
 
 ## Words used precisely
 
