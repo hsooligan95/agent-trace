@@ -6,6 +6,8 @@ Langfuse, LangSmith, and Phoenix are security cameras: live traces for debugging
 
 Built for the question observability can't answer: *"Prove it happened that way — and prove the record wasn't altered."*
 
+**In plain terms:** your agents do things — call tools, make decisions, spend money. AgentTrace writes each of those things down in one file, links every entry to the one before it with a cryptographic hash, and periodically signs the latest state into a separate log. If anyone later edits the record — even by one byte — checking it fails at exactly that entry, and a signed snapshot proves the record you have is the record that was made. The person checking needs no account with you and, with public-key signing, no secret. New to the ideas? [docs/CONCEPTS.md](docs/CONCEPTS.md) explains the whole model in plain language.
+
 **Try it in a minute** (needs Python 3.10+; no other experience assumed — every setup question has a default, and just typing `agenttrace` shows you where to start):
 
 ```bash
@@ -18,6 +20,109 @@ agenttrace dashboard   # see your record in the browser
 
 Details and every option: [Quickstart](#quickstart) below.
 
+## Watch it set up
+
+Setting up is a conversation, not a config file. `agenttrace integrate` explains every setting before it asks about it, generates the per-project scripts, runs your command once, and walks through what the verification result means. Prefer to watch? The [narrated step-by-step setup video](https://hsooligan95.github.io/pilot.html) (87 seconds) walks the same run on the pilot page:
+
+![The integrate wizard, wiring up the Roth IRA converter end to end](docs/images/setup.gif)
+
+The first-run wizard (`agenttrace setup`) and the 60-second tour (`agenttrace demo`):
+
+![agenttrace setup — a few plain questions, then everything just works](docs/images/setup-wizard.png)
+
+![agenttrace demo — record, verify, tamper caught at the exact event, signed head](docs/images/demo-tour.png)
+
+The full integrate transcript as a still: [docs/images/integrate-wizard.png](docs/images/integrate-wizard.png).
+
+## Architecture
+
+One run, six stops — capture, chain, sign, witness, verify, evidence. The [live version of this diagram](https://hsooligan95.github.io/#architecture) is interactive: click each stop for what it proves and where its honesty runs out, or trace a real run through it.
+
+```mermaid
+flowchart LR
+    A["Capture<br/>wrapper · drop file · emitter"] --> B["Chain<br/>hash-chained store you own"]
+    B --> C["Sign<br/>Ed25519-signed anchor"]
+    C --> D["Witness<br/>public witness log"]
+    B --> E["Verify<br/>CLI · Rust verifier · dashboard"]
+    C --> E
+    D --> E
+    E --> F["Evidence<br/>NIST 800-53 · EU AI Act Art. 12 pack"]
+```
+
+## Wiring it into an existing project
+
+```bash
+agenttrace integrate    # a guided setup that explains every setting
+```
+
+The wizard changes nothing in the project's code. It asks six questions — where the integration lives, which folder commands run in, the source name stamped on events, the command to trace, whether to sign, whether to sign after every run — and explains what each setting means and what happens with the default before you answer. It then creates one integration folder holding the configuration (`integration.json`, in the open), the record (`store.jsonl`), its signed anchors, and two scripts: `<name>-trace.sh` (run the configured command — or any command — traced) and `<name>-verify.sh` (check chain + signature, from anywhere). If you give it a command, it offers to run it immediately as the record's first entry and walks through what the verification result means.
+
+It is running in production on the Roth IRA converter (a finance tool, not an agent): its scenario runs and test suites land in one signed record, so any reported projection can be re-verified against the exact inputs and code path that produced it.
+
+## Quickstart
+
+Install it, then let the setup wizard do the rest — no experience
+assumed, every question has a default, and your answers are saved so
+the everyday commands need no file paths:
+
+```bash
+pip install git+https://github.com/hsooligan95/agent-trace
+agenttrace setup     # a few plain questions: where the record lives,
+                     # a name for this setup, signing on (it creates
+                     # your key), a starter trace, first signed anchor
+agenttrace demo      # a 60-second narrated tour: record → verify →
+                     # tamper caught at the exact event → signed head
+agenttrace verify    # from now on this just works — chain + anchor
+agenttrace anchor    # sign the latest state of the record
+agenttrace dashboard   # the visual view (read-only), same saved paths
+```
+
+Prefer clicking to typing? `agenttrace setup --yes` accepts every
+default without asking. Want it your way? Each answer is yours to
+change — the store can live anywhere, signing is optional, and the
+saved settings sit in `~/.agenttrace/config.json` (the key itself in
+`~/.agenttrace/signing-key`, mode 600, never printed).
+
+From a checkout, for development:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m pytest        # 204 tests (with cargo on PATH, the Rust agreement test runs too)
+
+# store operations over the bundled producer samples:
+.venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \
+    --canary samples/canary-verdict.json --gate samples/gate-audit.jsonl \
+    --blastradius samples/blastradius-audit.jsonl \
+    --ledger samples/ledger-otlp-joined.json \
+    --factoryfloor samples/factory-floor-trace.jsonl \
+    --chaos samples/chaos-report.json
+.venv/bin/python -m agenttrace.cli verify --store /tmp/demo.jsonl
+.venv/bin/python -m agenttrace.cli query  --store /tmp/demo.jsonl --kind decision_record
+.venv/bin/python -m agenttrace.cli render --store /tmp/demo.jsonl --out timeline.md
+.venv/bin/python -m agenttrace.cli replay --store /tmp/demo.jsonl --trace-id trace-spike-efadd3b5 --step
+```
+
+(`samples/ledger-otlp.json` is the same export *without* the external-ID stamp — it ingests under its native OTLP trace ID, which is the correct behavior for an unstamped run.)
+
+The drill additionally needs blast-radius's dependencies (it drives the real blast-radius CLI against a moto server), agent-gate's built `dist/`, and a venv in each producer repo it drives (factory-floor-agent, agent-ledger, agent-chaos — each installs from its own `requirements.txt`):
+
+```bash
+.venv/bin/pip install -r ../blast-radius/requirements.txt
+.venv/bin/python drill/run_drill.py   # outputs in drill/output/<trace-id>/
+```
+
+## Documentation
+
+| Document | Who it's for |
+|---|---|
+| [docs/CONCEPTS.md](docs/CONCEPTS.md) | Anyone: the mental model in plain language — events, chains, anchors, witnesses, and what each proves and does not prove. |
+| [docs/COMMANDS.md](docs/COMMANDS.md) | Operators: every command and flag, with example invocations and what success looks like. |
+| [docs/EVIDENCE.md](docs/EVIDENCE.md) | Assessors and auditors: what to ask for, and how to verify it yourself with no account and no shared secret. |
+| [docs/FAQ.md](docs/FAQ.md) | Evaluators: cost, key loss, multi-machine, GDPR, migration, and how this differs from a database and from Langfuse — answered honestly, limits included. |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Anyone evaluating the direction: what the competitive and regulatory evidence says to build next, in order — counterarguments included. |
+| [INTEGRATION.md](INTEGRATION.md) | Developers wiring AgentTrace into an existing project: wrap a command, drop a file, or use the one-file emitter. |
+| [PUBLISH.md](PUBLISH.md) | Maintainers: the PyPI release steps. |
+
 ## How this differs from tracing / observability tools
 
 | | Tracing platforms (Langfuse / LangSmith / Phoenix) | AgentTrace |
@@ -28,11 +133,11 @@ Details and every option: [Quickstart](#quickstart) below.
 | **Decisions** | LLM self-report / reasoning traces, narrated by the model | Decision records emitted only by the computed decision point, carrying the values that decided it; narration is a separate, labeled type and no producer emits it |
 | **Retention** | Sampled, expires on plan limits | Every event, kept — an audit record with holes is not an audit record |
 | **Redaction** | Mostly client-side masking hooks; server-side is an enterprise feature | At capture, before the event is written: secrets/PII scrubbed at ingest, and the scrub itself is recorded (pattern classes + count, never the values) |
-| **Compliance export** | Admin audit logs (who clicked what in the tool) | `ato-in-a-box`: NIST 800-53 / AI RMF evidence packs generated *from the verified trace export* — chain re-verified before any pack is generated, gaps declared explicitly |
+| **Evidence for assessors** | Admin audit logs (who clicked what in the tool) | The verified store itself, plus its signed anchor log and published witness log: the assessor re-runs verification independently — public-key anchors need no secret and no account (see [docs/EVIDENCE.md](docs/EVIDENCE.md)) |
 | **Scope** | One framework's agents, instrumented with that vendor's SDK | Cross-framework by construction: one trace ID propagated at runtime across 6 heterogeneous producers (Python + TypeScript, LangGraph + hand-rolled), joined by the producers' own declaration — never reconstructed after the fact |
 | **Cost data** | Built-in token/cost views | Via agent-ledger spans joined into the same trace by the producer's external-ID stamp — the drill's cost line is real ledger accounting for that run |
 
-**Honest limits:** AgentTrace is not the only tamper-evident agent record, and it never claims to be "first" or "only" — AEVS (Fetch.ai) sells signed receipts for tool calls, OpenBox advertises verifiable audit evidence, and Tracekit is a 2026 open-source tamper-evident intent–reasoning–action auditor. The defensible claim is the specific combination, working in one place: hash chain + signed externally-anchored heads + fenced decision records + redaction at capture + NIST evidence packs from the same verified export, plus a cross-producer drill that re-proves it nightly in CI. No single competitor above ships that whole stack as one runnable system.
+**Honest limits:** AgentTrace is not the only tamper-evident agent record, and it never claims to be "first" or "only" — AEVS (Fetch.ai) sells signed receipts for tool calls, OpenBox advertises verifiable audit evidence, and Tracekit is a 2026 open-source tamper-evident intent–reasoning–action auditor. The defensible claim is the specific combination, working in one place: hash chain + signed externally-anchored heads + fenced decision records + redaction at capture + an evidence set (store, anchor log, witness log) an assessor verifies independently from the same record, plus what the audit axis usually lacks entirely: a generated evidence pack (including a self-verifying HTML edition that re-checks the record in the assessor's own browser), single-event Merkle proofs that disclose one event and no others, RFC 3161 trusted timestamps on anchors, and coverage/policy/approval attestations recorded in the record itself — all re-proven by a cross-producer drill nightly in CI. No single competitor above ships that whole stack as one runnable system.
 
 **Signing status:** that gap closed on 2026-12-06. `AGENTTRACE_SIGNING_KEY` was set as a repository secret and the workflow updated, and the run that night (run #16, 2026-12-07T00:56Z) landed with `anchored: true` — trace `trace-drill-567aa999`, 117 events, key_id `5c465163df895e4b`, first entry in `ci/chain-anchors.jsonl`, and the anchor signature verifies independently against the key. Runs through 2026-12-04 remain honestly recorded as unsigned in their status files.
 
@@ -185,97 +290,6 @@ Replay walks a trace's events in seq order and reconstructs the state the store 
 
 `rust/agenttrace-verify/` is a standalone Rust CLI that verifies a store's hash chain (and counts events by producer) with no Python runtime — the bounded Rust accent: Rust at the layer under the agents, as fast portable tooling an assessor can run anywhere. It mirrors the Python verifier's contract byte-for-byte (including Python's canonical-JSON format and `\uXXXX` escaping), and `tests/test_rust_verifier.py` turns that into a test: both verifiers must agree on the sample store and fail at exactly the same seq on a tampered copy. **Verified 2026-11-21: with rustc/cargo 1.100.0 installed, the crate builds clean (`cargo build --release`), the agreement test passes with no skip, and against the real drill store both verifiers agree — chain OK over 117 events on the intact store, BROKEN at exactly seq 8 on its tampered sibling.** The Python verifier remains primary regardless.
 
-## Quickstart
-
-Install it, then let the setup wizard do the rest — no experience
-assumed, every question has a default, and your answers are saved so
-the everyday commands need no file paths:
-
-```bash
-pip install git+https://github.com/hsooligan95/agent-trace
-agenttrace setup     # a few plain questions: where the record lives,
-                     # a name for this setup, signing on (it creates
-                     # your key), a starter trace, first signed anchor
-agenttrace demo      # a 60-second narrated tour: record → verify →
-                     # tamper caught at the exact event → signed head
-agenttrace verify    # from now on this just works — chain + anchor
-agenttrace anchor    # sign the latest state of the record
-agenttrace dashboard   # the visual view (read-only), same saved paths
-```
-
-Prefer clicking to typing? `agenttrace setup --yes` accepts every
-default without asking. Want it your way? Each answer is yours to
-change — the store can live anywhere, signing is optional, and the
-saved settings sit in `~/.agenttrace/config.json` (the key itself in
-`~/.agenttrace/signing-key`, mode 600, never printed).
-
-From a checkout, for development:
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 181 tests (with cargo on PATH, the Rust agreement test runs too)
-
-# store operations over the bundled producer samples:
-.venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \
-    --canary samples/canary-verdict.json --gate samples/gate-audit.jsonl \
-    --blastradius samples/blastradius-audit.jsonl \
-    --ledger samples/ledger-otlp-joined.json \
-    --factoryfloor samples/factory-floor-trace.jsonl \
-    --chaos samples/chaos-report.json
-.venv/bin/python -m agenttrace.cli verify --store /tmp/demo.jsonl
-.venv/bin/python -m agenttrace.cli query  --store /tmp/demo.jsonl --kind decision_record
-.venv/bin/python -m agenttrace.cli render --store /tmp/demo.jsonl --out timeline.md
-.venv/bin/python -m agenttrace.cli replay --store /tmp/demo.jsonl --trace-id trace-spike-efadd3b5 --step
-```
-
-(`samples/ledger-otlp.json` is the same export *without* the external-ID stamp — it ingests under its native OTLP trace ID, which is the correct behavior for an unstamped run.)
-
-The drill additionally needs blast-radius's dependencies (it drives the real blast-radius CLI against a moto server), agent-gate's built `dist/`, and a venv in each producer repo it drives (factory-floor-agent, agent-ledger, agent-chaos — each installs from its own `requirements.txt`):
-
-```bash
-.venv/bin/pip install -r ../blast-radius/requirements.txt
-.venv/bin/python drill/run_drill.py   # outputs in drill/output/<trace-id>/
-```
-
-## Watch it set up
-
-Setting up is a conversation, not a config file. `agenttrace integrate` explains every setting before it asks about it, generates the per-project scripts, runs your command once, and walks through what the verification result means. Prefer to watch? The [narrated step-by-step setup video](https://hsooligan95.github.io/pilot.html) (87 seconds) walks the same run on the pilot page:
-
-![The integrate wizard, wiring up the Roth IRA converter end to end](docs/images/setup.gif)
-
-The first-run wizard (`agenttrace setup`) and the 60-second tour (`agenttrace demo`):
-
-![agenttrace setup — a few plain questions, then everything just works](docs/images/setup-wizard.png)
-
-![agenttrace demo — record, verify, tamper caught at the exact event, signed head](docs/images/demo-tour.png)
-
-The full integrate transcript as a still: [docs/images/integrate-wizard.png](docs/images/integrate-wizard.png).
-
-## Architecture
-
-One run, six stops — capture, chain, sign, witness, verify, evidence. The [live version of this diagram](https://hsooligan95.github.io/#architecture) is interactive: click each stop for what it proves and where its honesty runs out, or trace a real run through it.
-
-```mermaid
-flowchart LR
-    A["Capture<br/>wrapper · drop file · emitter"] --> B["Chain<br/>hash-chained store you own"]
-    B --> C["Sign<br/>Ed25519-signed anchor"]
-    C --> D["Witness<br/>public witness log"]
-    B --> E["Verify<br/>CLI · Rust verifier · dashboard"]
-    C --> E
-    D --> E
-    E --> F["Evidence<br/>NIST 800-53 · EU AI Act Art. 12 pack"]
-```
-
-## Wiring it into an existing project
-
-```bash
-agenttrace integrate    # a guided setup that explains every setting
-```
-
-The wizard changes nothing in the project's code. It asks six questions — where the integration lives, which folder commands run in, the source name stamped on events, the command to trace, whether to sign, whether to sign after every run — and explains what each setting means and what happens with the default before you answer. It then creates one integration folder holding the configuration (`integration.json`, in the open), the record (`store.jsonl`), its signed anchors, and two scripts: `<name>-trace.sh` (run the configured command — or any command — traced) and `<name>-verify.sh` (check chain + signature, from anywhere). If you give it a command, it offers to run it immediately as the record's first entry and walks through what the verification result means.
-
-It is running in production on the Roth IRA converter (a finance tool, not an agent): its scenario runs and test suites land in one signed record, so any reported projection can be re-verified against the exact inputs and code path that produced it.
-
 ## The schema contract
 
 Every event carries `schema_version` (currently `"1"`). Ingestion and verification **fail loudly** on an unknown version — an audit system that silently drops or misreads events manufactures false confidence. `tests/test_ingest.py` is a contract suite: each producer's real sample output (in `samples/`) must validate against the store schema, so a producer changing its output shape fails in CI instead of corrupting the record.
@@ -290,6 +304,17 @@ agenttrace/
                 HMAC (v1/v2) and Ed25519 public-key (v3) signatures
   witness.py    the public witness log: anchor digests in a second
                 hash-chained log, built to be published
+  merkle.py     Merkle tree over the event hashes; anchors commit its
+                root, so one event can be proven (and checked) without
+                disclosing the rest of the record
+  tsa.py        RFC 3161 trusted timestamps for anchor signatures
+                (openssl-backed; the token is self-authenticating and
+                lives outside the signed payload)
+  evidence.py   the evidence pack (Markdown + self-verifying HTML),
+                the assessor bundle, and the retention declaration —
+                all generated from a verification run
+  attest.py     coverage statements, policy snapshots/changes, and
+                human approval receipts, recorded as chained events
   ingest.py     one ingestor per producer (canary, gate, blast-radius,
                 ledger OTLP, factory-floor, chaos)
   decisions.py  decision-record extractors (computed decision points only)
@@ -301,10 +326,20 @@ agenttrace/
   render.py     one-page tree/timeline from the store alone
   setup.py      the first-run wizard (`agenttrace setup`) + the
                 self-contained narrated tour (`agenttrace demo`)
+  integrate.py  the guided per-project setup (`agenttrace integrate`):
+                creates the integration folder, wrapper + verify
+                scripts, and the first traced run
+  run.py        `agenttrace-run`: wrap any command as a traced run
+                (run_started/finished, drop ingest, output capture)
+  emit.py       the one-file drop-in emitter for Python projects
+                (env-configured; a no-op outside a traced run)
   config.py     the wizard's saved answers (~/.agenttrace/config.json),
                 so everyday commands run without path flags
-  cli.py        setup / demo / ingest / verify / anchor / witness /
-                query / render / replay / diff
+  cli.py        setup / integrate / demo / dashboard / ingest /
+                verify / anchor / witness / query / render /
+                replay / diff / evidence / bundle / prove /
+                coverage / policy / approve
+                (bare `agenttrace` = home screen)
 rust/agenttrace-verify/  standalone Rust chain verifier (accent; the
                 Python verifier remains primary — verified to agree
                 with it, see its README)

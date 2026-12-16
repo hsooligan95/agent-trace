@@ -35,7 +35,9 @@ INGESTORS = {
 
 
 COMMANDS = ("setup", "integrate", "demo", "dashboard", "verify", "anchor",
-            "witness", "ingest", "query", "render", "replay", "diff")
+            "witness", "ingest", "query", "render", "replay", "diff",
+            "evidence", "bundle", "prove", "coverage", "policy",
+            "approve")
 
 
 class FriendlyParser(argparse.ArgumentParser):
@@ -64,6 +66,7 @@ def print_home() -> int:
         print("  agenttrace verify     check the record is intact")
         print("  agenttrace dashboard  see it in your browser")
         print("  agenttrace anchor     sign the latest state")
+        print("  agenttrace evidence   the assessor-ready evidence pack")
         print("  agenttrace demo       the 60-second tour")
     else:
         print("New here? Two commands, no experience needed:")
@@ -160,6 +163,213 @@ def cmd_verify(args) -> int:
     return 1
 
 
+def _witness_default(anchors):
+    """Find the witness log that belongs to an anchor log, if one
+    exists: `<anchors>.witness.jsonl`, or the sibling with 'anchors'
+    swapped for 'witness' (swarm-anchors.jsonl → swarm-witness.jsonl)."""
+    if not anchors:
+        return None
+    candidates = [str(anchors) + ".witness.jsonl",
+                  str(anchors).replace("anchors", "witness")]
+    for cand in candidates:
+        if Path(cand).exists():
+            return cand
+    return None
+
+
+def cmd_evidence(args) -> int:
+    from . import evidence as evidence_mod
+    if not args.witness:
+        args.witness = _witness_default(args.anchors)
+    report = evidence_mod.gather(args.store, args.anchors, args.witness)
+    if getattr(args, "format", "md") == "html":
+        from . import anchor as anchor_mod
+        from . import witness as witness_mod
+        anchors_entries = (anchor_mod.load_anchor_entries(args.anchors)
+                           if args.anchors else [])
+        witness_records = (witness_mod.load_witness_entries(args.witness)
+                           if args.witness else [])
+        pack = evidence_mod.render_html(report, anchors_entries,
+                                        witness_records)
+    else:
+        pack = evidence_mod.render_markdown(report)
+    if args.out:
+        Path(args.out).write_text(pack)
+        print(f"evidence pack written to {args.out}")
+    else:
+        print(pack, end="")
+    ok = evidence_mod.verified(report)
+    print(f"verdict: {'VERIFIED' if ok else 'NOT VERIFIED'} "
+          f"({report['event_count']} events)", file=sys.stderr)
+    return 0 if ok else 1
+
+
+def cmd_prove(args) -> int:
+    import json as _json
+    from . import anchor as anchor_mod
+    from . import merkle as merkle_mod
+    if args.check:
+        doc = _json.loads(Path(args.check).read_text())
+        event, proof, anchor_entry = doc["event"], doc["proof"], doc["anchor"]
+        leaf = store_mod.event_hash(
+            {k: v for k, v in event.items() if k != "hash"})
+        if leaf != event.get("hash"):
+            print("Proof INVALID — the event's own hash does not "
+                  "recompute (the event was altered)")
+            return 1
+        if not merkle_mod.verify_proof(leaf, proof):
+            print("Proof INVALID — the inclusion proof does not reach "
+                  "the Merkle root")
+            return 1
+        if proof["root"] != anchor_entry.get("merkle_root"):
+            print("Proof INVALID — the proof root is not the root in "
+                  "the signed anchor")
+            return 1
+        payload = anchor_mod._signature_payload(anchor_entry)
+        if anchor_entry.get("sig_alg") == "ed25519":
+            ok = anchor_mod._verify_ed25519(anchor_entry["public_key"],
+                                            anchor_entry["signature"],
+                                            payload)
+            who = f"Ed25519 signature (key {anchor_entry.get('key_id')})"
+        else:
+            key = _hmac_key_or_none(anchor_mod)
+            if key is None:
+                print(f"Proof HOLDS cryptographically (event → Merkle "
+                      f"root {proof['root'][:16]}…); the anchor is "
+                      f"HMAC-signed and no signing key is available "
+                      f"here, so its signature was not checked.")
+                return 0
+            ok = anchor_mod._sign(key, payload) == anchor_entry["signature"]
+            who = "HMAC signature"
+        if not ok:
+            print("Proof INVALID — the anchor's own signature does not "
+                  "verify")
+            return 1
+        print(f"Proof OK — event seq {event['seq']} is in the record "
+              f"anchored at {anchor_entry['event_count']} events "
+              f"({anchor_entry.get('anchored_at')}); {who} verified; "
+              f"no other event was disclosed.")
+        return 0
+    if not args.store or not args.seq:
+        print("prove needs --store and --seq (or --check FILE)",
+              file=sys.stderr)
+        return 2
+    if not args.anchors:
+        print("prove needs an anchor log (--anchors or a saved one)",
+              file=sys.stderr)
+        return 2
+    events = store_mod.load_events(args.store)
+    by_seq = {e["seq"]: e for e in events}
+    if args.seq not in by_seq:
+        print(f"no event with seq {args.seq} in the store", file=sys.stderr)
+        return 2
+    hashes = [e["hash"] for e in sorted(events, key=lambda e: e["seq"])]
+    chosen = None
+    for entry in anchor_mod.load_anchor_entries(args.anchors):
+        if entry.get("kind") != "anchor" or "merkle_root" not in entry:
+            continue
+        count = entry["event_count"]
+        if count < args.seq or count > len(hashes):
+            continue
+        if merkle_mod.root(hashes[:count]) == entry["merkle_root"]:
+            chosen = entry
+            break
+    if chosen is None:
+        print("no anchor with a Merkle root covers that event and "
+              "matches the current store — anchor first "
+              "(`agenttrace anchor`), or the record changed since "
+              "anchoring", file=sys.stderr)
+        return 1
+    proof = merkle_mod.prove(hashes[:chosen["event_count"]], args.seq - 1)
+    doc = {"version": 1, "event": by_seq[args.seq], "proof": proof,
+           "anchor": chosen}
+    text = _json.dumps(doc, indent=2)
+    if args.out:
+        Path(args.out).write_text(text + "\n")
+        print(f"proof for seq {args.seq} written to {args.out} "
+              f"(anchor: {chosen['event_count']} events, "
+              f"{chosen.get('anchored_at')})")
+    else:
+        print(text)
+    return 0
+
+
+def cmd_coverage(args) -> int:
+    from . import attest as attest_mod
+    expected = attest_mod.load_expectations(args.expect)
+    report = attest_mod.coverage_report(args.store, expected,
+                                        args.window_hours)
+    for src in report["expected"]:
+        slot = report["present"].get(src)
+        if slot and slot["events"]:
+            print(f"  {src}: {slot['events']} events, last seen "
+                  f"{slot['last_seen']}")
+        else:
+            print(f"  {src}: NO events in the window"
+                  + (f" (last seen {slot['last_seen']})" if slot else
+                     " (never seen)"))
+    for src in report["unexpected_sources"]:
+        print(f"  {src}: reporting but not on the expected list")
+    if report["missing"]:
+        print(f"missing: {', '.join(report['missing'])}")
+    else:
+        print("all expected sources reported in the window")
+    if args.record:
+        attest_mod.record_coverage(args.store, report)
+        print("the coverage statement is now an event in the record "
+              "(it will be signed at the next anchor)")
+    return 1 if report["missing"] else 0
+
+
+def cmd_policy(args) -> int:
+    from . import attest as attest_mod
+    if args.action == "snapshot":
+        if not args.file:
+            print("policy snapshot needs a FILE", file=sys.stderr)
+            return 2
+        ev = attest_mod.snapshot_policy(args.store, args.file,
+                                        args.name or "")
+        print(f"policy snapshot recorded: {ev['payload']['name']} "
+              f"sha256 {ev['payload']['sha256'][:16]}... "
+              f"({ev['payload']['bytes']} bytes) at seq {ev['seq']}")
+        return 0
+    if args.retention_days is None and args.legal_hold is None:
+        print("policy set needs --retention-days and/or --legal-hold",
+              file=sys.stderr)
+        return 2
+    legal = None if args.legal_hold is None else args.legal_hold == "on"
+    ev = attest_mod.set_policy(args.store, args.retention_days, legal)
+    print(f"policy change recorded at seq {ev['seq']}: "
+          f"{ev['payload']}")
+    return 0
+
+
+def cmd_approve(args) -> int:
+    from . import attest as attest_mod
+    try:
+        ev = attest_mod.record_approval(args.store, args.action_hash,
+                                        args.approver, args.decision,
+                                        args.note or "")
+    except ValueError as e:
+        print(f"cannot record approval: {e}", file=sys.stderr)
+        return 2
+    print(f"approval receipt recorded at seq {ev['seq']}: "
+          f"{args.approver} {args.decision} action {args.action_hash[:16]}...")
+    return 0
+
+
+def cmd_bundle(args) -> int:
+    from . import evidence as evidence_mod
+    if not args.witness:
+        args.witness = _witness_default(args.anchors)
+    report = evidence_mod.build_bundle(args.store, args.anchors,
+                                       args.witness, args.out)
+    ok = evidence_mod.verified(report)
+    print(f"bundle written to {args.out} "
+          f"(verdict: {'VERIFIED' if ok else 'NOT VERIFIED'})")
+    return 0 if ok else 1
+
+
 def _hmac_key_or_none(anchor_mod):
     try:
         return anchor_mod.key_from_env()
@@ -186,12 +396,19 @@ def cmd_anchor(args) -> int:
             return 2
         entry = anchor_mod.anchor_store(
             args.store, args.anchors, key, environment=args.environment or "",
-            alg=alg, ed25519_key=ed_key)
+            alg=alg, ed25519_key=ed_key, tsa_url=args.tsa)
     except ValueError as exc:
         print(f"cannot anchor: {exc}", file=sys.stderr)
         return 2
     print(f"anchored {entry['event_count']} events, head {entry['head'][:16]}... "
           f"signature {entry['signature'][:16]}... ({alg}) -> {args.anchors}")
+    if args.tsa:
+        tsa = entry.get("tsa", {})
+        if "token" in tsa:
+            print(f"timestamped by {tsa['url']} at {tsa['time']} (RFC 3161)")
+        else:
+            print(f"timestamp unavailable: {tsa.get('error', 'unknown')} "
+                  f"(the anchor itself is unaffected)")
     return 0
 
 
@@ -338,6 +555,12 @@ def main(argv: list[str] | None = None) -> int:
                    default="auto",
                    help="signature algorithm (auto: Ed25519 when its key "
                         "exists — anyone can verify those; else HMAC)")
+    p.add_argument("--tsa", nargs="?", const="https://freetsa.org/tsr",
+                   default=None, metavar="URL",
+                   help="also get an RFC 3161 trusted timestamp for the "
+                        "signature from this TSA (default when flagged: "
+                        "FreeTSA) — proves the signature existed at that "
+                        "time, independent of anyone's clock")
     p.set_defaults(func=cmd_anchor)
 
     p = sub.add_parser("witness", help="record the latest anchor's digest "
@@ -349,6 +572,79 @@ def main(argv: list[str] | None = None) -> int:
                    help="check the witness log against the anchor log "
                         "instead of appending")
     p.set_defaults(func=cmd_witness)
+
+    p = sub.add_parser("evidence", help="generate the assessor-ready "
+                                        "evidence pack from a verified "
+                                        "record (Markdown)")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors", help="anchor log to verify against "
+                                     "(default: the path saved by setup)")
+    p.add_argument("--witness", help="witness log to cross-check "
+                                     "(default: found beside the anchors)")
+    p.add_argument("--format", choices=("md", "html"), default="md",
+                   help="md: the assessor document. html: one "
+                        "self-contained file that re-verifies the "
+                        "record in the reader's own browser")
+    p.add_argument("--out", help="write the pack here (default: stdout)")
+    p.set_defaults(func=cmd_evidence)
+
+    p = sub.add_parser("bundle", help="zip the record + evidence pack + "
+                                      "verification instructions into one "
+                                      "file an assessor can keep")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors", help="anchor log (default: the path saved by setup)")
+    p.add_argument("--witness", help="witness log (default: found beside the anchors)")
+    p.add_argument("--out", required=True, help="bundle .zip to write")
+    p.set_defaults(func=cmd_bundle)
+
+    p = sub.add_parser("prove", help="prove ONE event is in the signed "
+                                     "record — without disclosing the "
+                                     "rest (Merkle inclusion proof)")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors", help="anchor log (default: the path saved by setup)")
+    p.add_argument("--seq", type=int, help="the event's seq to prove")
+    p.add_argument("--out", help="write the proof JSON here (default: stdout)")
+    p.add_argument("--check", metavar="FILE",
+                   help="verify a proof file instead of generating one "
+                        "(needs nothing but the file for Ed25519 anchors)")
+    p.set_defaults(func=cmd_prove)
+
+    p = sub.add_parser("coverage", help="check which expected sources "
+                                        "actually reported — and record "
+                                        "the gaps in the record itself")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--expect", required=True,
+                   help="file listing expected sources (JSON "
+                        "{\"sources\": [...]} or one per line)")
+    p.add_argument("--window-hours", type=float, default=24.0)
+    p.add_argument("--record", action="store_true",
+                   help="append the coverage statement to the record "
+                        "as a signed-at-next-anchor event")
+    p.set_defaults(func=cmd_coverage)
+
+    p = sub.add_parser("policy", help="record the rules in force: a "
+                                      "policy file's digest, or a "
+                                      "retention / legal-hold change")
+    p.add_argument("action", choices=("snapshot", "set"))
+    p.add_argument("file", nargs="?", help="the policy file (snapshot)")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--name", help="label for the snapshot")
+    p.add_argument("--retention-days", type=int)
+    p.add_argument("--legal-hold", choices=("on", "off"))
+    p.set_defaults(func=cmd_policy)
+
+    p = sub.add_parser("approve", help="record a named human's approval "
+                                       "(or denial) of one specific "
+                                       "action, bound to its hash")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--action-hash", required=True,
+                   help="sha256 of the canonical action description, "
+                        "computed by the producer before dispatch")
+    p.add_argument("--approver", required=True)
+    p.add_argument("--decision", choices=("approved", "denied"),
+                   required=True)
+    p.add_argument("--note")
+    p.set_defaults(func=cmd_approve)
 
     p = sub.add_parser("query", help="query events in a store")
     p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
@@ -428,7 +724,9 @@ def main(argv: list[str] | None = None) -> int:
         args.store = config_mod.default_store()
     if getattr(args, "command", None) in ("ingest", "verify", "anchor",
                                           "query", "render", "replay",
-                                          "diff") and not args.store:
+                                          "diff", "evidence", "bundle",
+                                          "coverage", "policy",
+                                          "approve") and not args.store:
         parser.error("no store given and none saved — run "
                      "`agenttrace setup` first, or pass --store")
     if getattr(args, "command", None) == "anchor" and not args.anchors:
@@ -437,6 +735,11 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("no anchor log given and none saved — run "
                          "`agenttrace setup` first, or pass --anchors")
     if getattr(args, "command", None) == "verify" and not args.anchors:
+        args.anchors = config_mod.default_anchors()
+    if getattr(args, "command", None) in ("evidence", "bundle") \
+            and not args.anchors:
+        args.anchors = config_mod.default_anchors()
+    if getattr(args, "command", None) == "prove" and not args.anchors:
         args.anchors = config_mod.default_anchors()
     if getattr(args, "command", None) == "witness" and not args.anchors:
         args.anchors = config_mod.default_anchors()

@@ -7,7 +7,9 @@ stop at the first one that gives you what you need.
 
 **The contract, in one paragraph:** a run is identified by one trace
 ID. Configuration is environment variables only — `AGENTTRACE_TRACE_ID`
-(which run), `AGENTTRACE_SOURCE` (which project), `AGENTTRACE_STORE`
+(which run), `AGENTTRACE_SOURCE` (which project), `AGENTTRACE_AGENT`
+(actor name; defaults to the source), `AGENTTRACE_INSTANCE` (optional
+process-instance name), `AGENTTRACE_STORE`
 (path of the hash-chained store JSONL) or `AGENTTRACE_DROP` (path of a
 plain JSONL drop file that gets chained into the store at ingest).
 Events are JSON objects with `schema_version, trace_id, ts, source,
@@ -19,7 +21,8 @@ is AgentTrace's job, not yours.
 
 ```bash
 python -m agenttrace.run --store <store.jsonl> --source music-maker \
-    [--capture-output] [--ingest-jsonl <existing-log-or-rollout.jsonl>] \
+    [--trace-id <id>] [--capture-output] [--capture-stderr] \
+    [--ingest-jsonl <existing-log-or-rollout.jsonl>] \
     -- <any command you already run>
 ```
 
@@ -130,8 +133,10 @@ python -m dashboard.server --store <store.jsonl>   # read-only, :8765
 ## Known friction (honest)
 
 - The package is used from a checkout in the demo above
-  (`PYTHONPATH=<agent-trace checkout>`); there is no published
-  pip install yet. Metadata and builds are PyPI-ready — the upload
+  (`PYTHONPATH=<agent-trace checkout>`). Installing from git works
+  today (`pip install git+https://github.com/hsooligan95/agent-trace`,
+  as in the README quickstart); there is no PyPI release yet.
+  Metadata and builds are PyPI-ready — the upload
   waits on the maintainer's PyPI token (see PUBLISH.md).
 - The wrapper records stdout with `--capture-output` and stderr
   with `--capture-stderr`; every line of each captured stream is

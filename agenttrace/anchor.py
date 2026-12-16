@@ -189,7 +189,12 @@ def _verify_ed25519(public_b64: str, signature_b64: str, payload: dict) -> bool:
 
 
 def _signature_payload(entry: dict) -> dict:
-    return {k: v for k, v in entry.items() if k != "signature"}
+    # "tsa" is excluded alongside "signature": the RFC 3161 token can
+    # only be requested after signing, and it is self-authenticating
+    # (the TSA signs the imprint of the signature itself), so it does
+    # not need — and cannot have — the anchor signature's coverage.
+    return {k: v for k, v in entry.items()
+            if k not in ("signature", "tsa")}
 
 
 def head_of(path: str | Path) -> tuple[str, int, str]:
@@ -317,7 +322,8 @@ def verify_anchor_log(path: str | Path, key: str | None = None) -> AnchorResult:
 
 def anchor_store(store_path: str | Path, anchors_path: str | Path,
                  key: str | None = None, *, environment: str = "",
-                 alg: str = "hmac", ed25519_key=None) -> dict:
+                 alg: str = "hmac", ed25519_key=None,
+                 tsa_url: str | None = None) -> dict:
     """Sign the store's current head and append it to the anchor log.
 
     alg="hmac" (default) signs with the shared secret `key`, exactly
@@ -339,6 +345,11 @@ def anchor_store(store_path: str | Path, anchors_path: str | Path,
         raise ValueError(f"refusing to anchor: anchor log fails "
                          f"verification ({log_result.detail})")
     trace_ids, count, head = store_head(store_path)
+    # Commit a Merkle root over the event hashes inside the signed
+    # payload: it is what lets a single event be proven against this
+    # anchor later without disclosing the rest of the record.
+    from . import merkle as merkle_mod
+    event_hashes = [e["hash"] for e in store_mod.load_events(store_path)]
     entry = {
         "kind": "anchor",
         "version": (1 if len(trace_ids) == 1 else 2) if alg == "hmac" else 3,
@@ -350,6 +361,8 @@ def anchor_store(store_path: str | Path, anchors_path: str | Path,
             log_result.last_good_anchor["signature"] if log_result.last_good_anchor else None,
         "key_id": key_id(key) if alg == "hmac" else ed25519_key_id(ed25519_key),
     }
+    if event_hashes:
+        entry["merkle_root"] = merkle_mod.root(event_hashes)
     if alg == "ed25519":
         entry["sig_alg"] = "ed25519"
         entry["public_key"] = ed25519_public_b64(ed25519_key)
@@ -360,6 +373,16 @@ def anchor_store(store_path: str | Path, anchors_path: str | Path,
     entry["signature"] = (_sign(key, _signature_payload(entry))
                           if alg == "hmac"
                           else _sign_ed25519(ed25519_key, _signature_payload(entry)))
+    if tsa_url:
+        # Additive proof, never a blocker: a dead TSA must not cost the
+        # operator their anchor. Failure is recorded on the entry,
+        # where an assessor can see it, not hidden.
+        from . import tsa as tsa_mod
+        try:
+            entry["tsa"] = tsa_mod.timestamp_signature(
+                tsa_mod.signature_bytes(entry), tsa_url)
+        except tsa_mod.TSAError as e:
+            entry["tsa"] = {"url": tsa_url, "error": str(e)[:200]}
     anchors_path = Path(anchors_path)
     anchors_path.parent.mkdir(parents=True, exist_ok=True)
     with anchors_path.open("a", encoding="utf-8") as fh:

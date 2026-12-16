@@ -1,0 +1,471 @@
+# Command reference
+
+Every command and flag in `agenttrace/cli.py`, checked against the
+argparse setup in the code. Plus the two companion entry points
+(`agenttrace-run` and the dashboard module) at the end.
+
+Conventions used below:
+
+- `agenttrace …` is the installed console script. From a checkout,
+  `python -m agenttrace.cli …` is the same thing.
+- Most commands accept `--store` / `--anchors`. When you omit them,
+  the paths saved by `agenttrace setup` (in `~/.agenttrace/config.json`,
+  or `$AGENTTRACE_HOME/config.json`) are used. That is why the everyday
+  commands work bare after setup.
+- The HMAC signing key is read from `$AGENTTRACE_SIGNING_KEY`, else
+  from the key file setup created (`~/.agenttrace/signing-key`).
+  Ed25519 anchors need no key to verify — the public key is in the
+  anchor entry.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. For `verify`: the chain is intact (and, with anchors, the head is anchored). For `diff`: the traces are behaviorally identical. |
+| 1 | Verification failed (broken at the reported `seq`), an anchor or witness check failed, or `diff` found divergences. |
+| 2 | Usage or schema error — including an unknown `schema_version`, which fails loudly by design, and "no store given and none saved". |
+| 130 | Cancelled (Ctrl-C or closed input). |
+
+A typo'd command gets a suggestion instead of only usage text:
+`Did you mean agenttrace verify?`
+
+## Bare invocation — the home screen
+
+```bash
+agenttrace
+```
+
+Prints, in plain language, where your record lives (once set up) and
+the four everyday commands — or, if nothing is set up yet, the two
+commands to start with (`setup`, `demo`). Never an argparse error.
+
+## setup — first-run wizard
+
+```bash
+agenttrace setup [--yes] [--store PATH] [--anchors PATH] [--environment NAME]
+```
+
+Asks a few plain questions — where the record lives, a name for this
+machine/setup, whether to turn on signed anchors — and does the rest:
+creates the signing key (mode 600, never printed) and an Ed25519
+keypair if the `cryptography` package is available, writes a 4-event
+starter trace if the store is new, signs the current head, and saves
+the answers so later commands need no paths.
+
+| Flag | Purpose |
+|---|---|
+| `--yes` | Accept every default without asking. |
+| `--store` | Where the audit record lives (default `./agenttrace-store.jsonl`, saved as an absolute path). |
+| `--anchors` | Where the anchor log lives (default: the store path with `.anchors.jsonl`). |
+| `--environment` | Name for this machine/setup; recorded on signed anchors (default `local`). |
+
+Success output ends with:
+
+```
+Saved your settings to ~/.agenttrace/config.json.
+From now on these just work, no paths to remember:
+  agenttrace verify     — check the record is intact
+  agenttrace anchor     — sign the latest state of the record
+  agenttrace witness    — record the anchor in the public witness log
+  agenttrace demo       — a 60-second tour of what this does
+  agenttrace dashboard  — the visual view (read-only)
+```
+
+## demo — the 60-second tour
+
+```bash
+agenttrace demo [--interactive]
+```
+
+A self-contained narrated tour in a temporary directory: record 4
+events, verify, flip one fact in event 2 and watch verification fail
+at exactly seq 2, sign the head, verify against the anchor. Nothing
+outside the temp directory is touched.
+
+| Flag | Purpose |
+|---|---|
+| `--interactive` | Pause for Enter between steps. |
+
+Success output, in part:
+
+```
+== 2. Verify: recompute every hash, end to end
+   Chain OK — 4 events, every hash verified.
+== 3. Someone edits the record — flip one fact in event 2
+   verification fails at exactly seq 2 — the edit cannot hide.
+```
+
+## integrate — wire AgentTrace into an existing project
+
+```bash
+agenttrace integrate [--yes] [--home DIR] [--project DIR] [--source NAME] [--command CMD]
+```
+
+A guided setup that explains every setting before asking about it.
+It changes nothing in the project's code. It creates one integration
+folder holding `integration.json` (the configuration, in the open),
+`store.jsonl`, `anchors.jsonl` (when signing is on), a
+`<name>-trace.sh` wrapper script, and a `<name>-verify.sh` script.
+If you give it a command, it offers to run it immediately as the
+record's first entry and explains the verification result.
+
+| Flag | Purpose |
+|---|---|
+| `--yes` | Accept every default without asking. A bad project path or an unquotable command then fails cleanly and creates nothing. |
+| `--home` | Integration folder to create (default `./agenttrace-integration`). |
+| `--project` | Project folder commands run in (default: current folder). Must exist. |
+| `--source` | Source name stamped on events (default: slug of the project folder name). |
+| `--command` | The command to trace (default: none — decide per run). |
+
+Success output ends with the created files, the first run's verdict
+(`Chain: OK · Anchor: OK` when signing is on), and the day-to-day
+commands.
+
+## dashboard — the read-only visual view
+
+```bash
+agenttrace dashboard [--store PATH] [--anchors PATH] [--host HOST] [--port PORT]
+```
+
+Serves the single-page dashboard over the store: fleet graph, trace
+ribbon, span tree, decision records, event stream, incidents, replay,
+trace compare, chain status, and — when an anchor log is given — the
+signed-anchor status. Read-only absolutely: every non-GET request is
+rejected with 405.
+
+| Flag | Purpose |
+|---|---|
+| `--store` | Store JSONL (default: saved path). |
+| `--anchors` | Anchor log (default: saved path). |
+| `--host` | Interface to serve on (default `127.0.0.1`). |
+| `--port` | Port to serve on (default `8765`). |
+
+Success output:
+
+```
+AgentTrace dashboard (read-only) -> http://127.0.0.1:8765/ store=<path> fleet_root=(unset)
+```
+
+The same server is reachable as a module (used for the live drill
+demo): `python -m dashboard.server --store <store.jsonl>` and
+`python -m dashboard.run_demo`.
+
+## ingest — producer artifacts into a store
+
+```bash
+agenttrace ingest --store PATH [--canary F] [--gate F] [--blastradius F]
+                  [--ledger F] [--factoryfloor F] [--chaos F]
+                  [--drop F] [--trace-id ID] [--source NAME]
+```
+
+Runs the matching ingestor per artifact, appends the events, and
+verifies the store afterwards. Passing no artifact is a usage error
+(exit 2).
+
+| Flag | Artifact |
+|---|---|
+| `--canary` | agent-canary verdict JSON |
+| `--gate` | agent-gate audit JSONL |
+| `--blastradius` | blast-radius audit JSONL |
+| `--ledger` | agent-ledger OTLP JSON export |
+| `--factoryfloor` | factory-floor-agent trace JSONL |
+| `--chaos` | agent-chaos report JSON |
+| `--drop` | Generic drop JSONL from any project (see [../INTEGRATION.md](../INTEGRATION.md)) |
+| `--trace-id` | Fallback trace ID for loose drop lines |
+| `--source` | Fallback source for loose drop lines |
+
+Drop ingest is idempotent: every drop event carries a `drop_id`, and
+lines already in the store are skipped and reported.
+
+Success output:
+
+```
+ingested 117 events from agent-canary verdict JSON (samples/canary-verdict.json)
+ingested 5 events from drop file (drop.jsonl); 12 already in store, skipped
+store now holds 122 events; chain ok=True
+```
+
+## verify — check the chain (and the signed head)
+
+```bash
+agenttrace verify [--store PATH] [--anchors PATH]
+```
+
+Recomputes every hash in the store. With `--anchors` (or a saved
+anchor path), it also checks the signed head against the anchor log —
+strict mode. Note: after `agenttrace setup`, a bare `agenttrace
+verify` picks up the saved anchor path automatically.
+
+Success output:
+
+```
+Chain OK — 117 events, every hash verified.
+Anchor OK — chain intact and head anchored (117 events, head 0123abcd…, anchored 2026-12-15T…)
+```
+
+Failure output (exit 1):
+
+```
+Chain BROKEN at seq 8: hash mismatch: stored event content was altered (117 events in store)
+Anchor FAILED — store extends the anchored head by 3 event(s); the extension is not anchored yet
+```
+
+An empty store whose anchors record signed events fails as deleted
+history; an empty store with no anchors verifies as "record is empty
+— no events yet, nothing anchored".
+
+## anchor — sign the current head
+
+```bash
+agenttrace anchor [--store PATH] [--anchors PATH] [--environment NAME]
+                [--alg auto|hmac|ed25519]
+```
+
+Signs the store's current head and appends it to the anchor log.
+Refuses when the chain is broken or the existing anchor log does not
+itself verify.
+
+| Flag | Purpose |
+|---|---|
+| `--environment` | Where this anchor was taken (`ci`, `local`, …). |
+| `--alg` | `auto` (default): Ed25519 when its key exists, else HMAC. `ed25519` requires the keypair (run `setup` to create one). `hmac` uses the shared secret. |
+| `--tsa [URL]` | Also get an RFC 3161 trusted timestamp for the signature from a Time Stamping Authority (bare `--tsa`: FreeTSA). The token proves the signature existed at that time, independent of anyone's clock. It is stored on the entry outside the signed payload — it is self-authenticating, because the TSA signed the imprint of the signature itself. A failed request is recorded on the entry and never blocks the anchor. Every anchor also commits a **Merkle root** over the event hashes (used by `prove`). |
+
+Success output:
+
+```
+anchored 117 events, head 0123abcd… signature 4567efab… (ed25519) -> <anchors path>
+timestamped by https://freetsa.org/tsr at 2026-12-15T21:03:11+00:00 (RFC 3161)
+```
+
+## witness — publish-proof for anchors
+
+```bash
+agenttrace witness [--anchors PATH] [--out PATH] [--verify]
+```
+
+Without `--verify`: appends a witness record for the anchor log's
+latest anchor (digest, head, event count) to the witness log.
+Witnessing the same anchor twice is refused. With `--verify`:
+cross-checks the witness chain, the anchor log, and that every
+witnessed digest still matches a real anchor entry.
+
+| Flag | Purpose |
+|---|---|
+| `--out` | Witness log (default: `<anchors>.witness.jsonl`). |
+| `--verify` | Check instead of appending. |
+
+Success output:
+
+```
+witnessed anchor for 117 events (digest 89ab…) -> <witness path>
+publish that witness file somewhere public (a public repo, a web page) — that is what makes the history un-rewritable.
+Witness OK — 3 witnessed anchor(s) match the log
+```
+
+## query — filter events
+
+```bash
+agenttrace query [--store PATH] [--trace-id ID] [--agent NAME]
+                 [--source NAME] [--type TYPE] [--kind KIND]
+```
+
+Prints one line per matching event, then a count footer. Filters
+combine (all must match). There is no `--instance` flag on the CLI;
+the query layer supports instance filtering for the dashboard.
+
+Success output:
+
+```
+#  8 2026-… agent-gate   policy_decision  agent=agent-gate tool -> deny (…)
+-- 1 of 117 events matched
+```
+
+## render — one-page timeline
+
+```bash
+agenttrace render [--store PATH] [--trace-id ID] [--out FILE]
+```
+
+Renders a Markdown tree/timeline from the store alone — per-trace,
+per-source branches, a decision-records section, and the chain
+verdict. Prints to stdout, or writes `--out`.
+
+Success output with `--out`:
+
+```
+rendered 117 events -> timeline.md
+```
+
+## replay — step through a trace
+
+```bash
+agenttrace replay [--store PATH] --trace-id ID [--step] [--upto-seq N]
+```
+
+Reconstructs the state a trace implied at a point: producers seen,
+decisions so far, cost so far. The replay clock is the last event's
+own timestamp, never wall time, so replays are deterministic. An
+unknown trace ID is a usage error (exit 2).
+
+| Flag | Purpose |
+|---|---|
+| `--trace-id` | Required. The trace to replay. |
+| `--step` | Print each event as it is stepped through. |
+| `--upto-seq` | Reconstruct state at this `seq` instead of the end. With `--step`, printing stops there. |
+
+Success output ends with:
+
+```
+state @ seq 55 (55 events, last 2026-…)
+  agent-canary         blocked  events=2 last=compare_verdict
+  DECISION #3 agent-canary.compare: BLOCK
+  cost so far: $0.57313 (42 spans, 31 billable steps)
+```
+
+## diff — compare two traces
+
+```bash
+agenttrace diff [--store PATH] --trace-a ID --trace-b ID [--store-b PATH]
+```
+
+Compares two traces event-class by event-class (`source / type /
+kind`): classes present in only one trace, count differences, the
+first sequence divergence, differing decision choices, and the cost
+delta. Timestamps, `seq` numbers, and hashes are identity, not
+behavior, and are excluded — two honest re-runs of the same work diff
+clean.
+
+| Flag | Purpose |
+|---|---|
+| `--trace-a`, `--trace-b` | Required. The two trace IDs. |
+| `--store-b` | Second store file (default: the same store). |
+
+Success output (exit 0):
+
+```
+trace-a: 117 events · trace-b: 117 events
+traces are behaviorally identical (event classes, order, decisions, cost)
+```
+
+Divergences print as `DIVERGENCE [kind] detail` lines, followed by a
+count, and the command exits 1.
+
+---
+
+## evidence — the assessor-ready pack
+
+```bash
+agenttrace evidence [--store PATH] [--anchors PATH] [--witness PATH]
+                    [--format md|html] [--out FILE]
+```
+
+Verifies the record first (chain, anchors, witness), then generates
+the pack from that verification run — so a tampered record can only
+produce a pack stamped NOT VERIFIED. Contents: the verdict (including
+the honest "anchored through event N of M" state for a live record),
+integrity details (including the RFC 3161 timestamp state when the
+anchor carries one), the record inventory, failed runs, recorded cost
+and redaction evidence, a control mapping (EU AI Act Art. 12/19, NIST
+SP 800-53 AU-2/3/6/9/11, SOC 2 CC7.2/7.3) with per-requirement gaps,
+the pack's limits, and self-verification instructions.
+
+`--format html` emits one self-contained file that re-verifies the
+record **in the reader's browser**: the chain is recomputed and the
+Ed25519 anchor signatures checked with WebCrypto, live, from the data
+embedded in the file. Exit code: 0 when verified (or verified-with-
+declared-extension), 1 when any check failed.
+
+## bundle — one file an assessor can keep
+
+```bash
+agenttrace bundle [--store PATH] [--anchors PATH] [--witness PATH] --out FILE.zip
+```
+
+A zip containing the store, the anchor log, the witness log (when
+present), `evidence-pack.md`, `RETENTION.md` (the retention
+declaration: record period, basis — the six-month AI Act floor or the
+operator's own recorded policy — and the retain-until date), and
+`VERIFY.md` (plain-language verification instructions and the public
+fingerprint). Built for handing a record to WORM / object-lock
+storage the operator owns.
+
+## prove — one event, proven, nothing else disclosed
+
+```bash
+agenttrace prove --store PATH [--anchors PATH] --seq N [--out FILE]
+agenttrace prove --check FILE
+```
+
+Generates a proof that the event at `--seq` is in the signed record:
+the event, its Merkle inclusion proof against the root committed in
+a signed anchor, and the anchor entry itself. `--check` verifies a
+proof file standalone — the event's hash, the proof path, the root,
+and the anchor's own signature (for Ed25519 anchors this needs no
+secret and no store). Exits 1 when no anchor with a matching Merkle
+root covers the event, or when any check fails.
+
+## coverage — which expected sources actually reported
+
+```bash
+agenttrace coverage --store PATH --expect FILE [--window-hours 24] [--record]
+```
+
+Compares the record against a declared expectation (`--expect`: JSON
+`{"sources": [...]}` or one source per line) over the window. Prints
+each source's event count and last-seen time, names the missing, and
+exits 1 when any expected source is silent. With `--record`, the
+coverage statement — including what was NOT captured — is appended to
+the record as a chained event and signed at the next anchor.
+
+## policy — the rules in force, on the record
+
+```bash
+agenttrace policy snapshot FILE [--store PATH] [--name NAME]
+agenttrace policy set [--store PATH] [--retention-days N] [--legal-hold on|off]
+```
+
+`snapshot` records a policy / tool-registry file's SHA-256 digest as
+a chained event, so "which rules governed this run?" has a provable
+answer. `set` records a retention / legal-hold change the same way —
+changing the rules is itself on the record. The evidence bundle's
+RETENTION.md reads the latest recorded retention policy.
+
+## approve — a human decision, bound to one action
+
+```bash
+agenttrace approve --store PATH --action-hash HEX --approver NAME
+                   --decision approved|denied [--note TEXT]
+```
+
+Records a named human's approval (or denial) as a chained event,
+bound to the hash of the exact action description (SHA-256 of its
+canonical JSON, computed by the producer before dispatch). The
+receipt cannot be re-pointed at a different action without breaking
+its binding.
+
+## Companion entry point: agenttrace-run
+
+Not a `cli.py` subcommand — a separate console script
+(`python -m agenttrace.run`) that runs any command as a traced run.
+Full detail in [../INTEGRATION.md](../INTEGRATION.md).
+
+```bash
+agenttrace-run --store S --source NAME [--trace-id ID]
+               [--capture-output] [--capture-stderr]
+               [--ingest-jsonl FILE …] -- <command> [args…]
+```
+
+| Flag | Purpose |
+|---|---|
+| `--store` | Required. Store JSONL. |
+| `--source` | Required. Source name stamped on the run. |
+| `--trace-id` | Reuse one trace ID across invocations to make several runs one trace. |
+| `--capture-output` | Record each stdout line as a `stdout_line` event, in full, and echo it back. |
+| `--capture-stderr` | Record each stderr line as a `stderr_line` event, in full, and echo it back. |
+| `--ingest-jsonl` | Existing JSONL/log file to ingest after the run (repeatable). Full AgentTrace events are kept as-is; other JSON objects become `external_event`; plain text lines become `log_line`. |
+
+It records `run_started` / `run_finished` (exit code + duration),
+ingests the child's drop file, verifies the chain, prints
+`agenttrace-run: trace_id=… exit_code=… chain_ok=True`, and exits
+with the command's own exit code (1 instead if the chain is broken).
