@@ -1,6 +1,7 @@
 """AgentTrace CLI: setup / integrate / demo / dashboard / ingest / verify / anchor /
-witness / query / render / replay / diff. Run with no command for a
-plain-language home screen.
+witness / query / render / replay / diff / evidence / bundle / prove /
+coverage / policy / approve / provenance / cost / erase /
+replay-verdict. Run with no command for a plain-language home screen.
 
 Exit codes: 0 = success (for verify: chain intact); 1 = verification
 failed (broken at the reported seq); 2 = usage or schema error --
@@ -37,7 +38,7 @@ INGESTORS = {
 COMMANDS = ("setup", "integrate", "demo", "dashboard", "verify", "anchor",
             "witness", "ingest", "query", "render", "replay", "diff",
             "evidence", "bundle", "prove", "coverage", "policy",
-            "approve")
+            "approve", "provenance", "cost", "erase", "replay-verdict")
 
 
 class FriendlyParser(argparse.ArgumentParser):
@@ -422,8 +423,44 @@ def cmd_witness(args) -> int:
             ok, detail = witness_mod.verify_witness(args.anchors, out, key)
             print(f"Witness {'OK' if ok else 'FAILED'} — {detail}")
             return 0 if ok else 1
+        if getattr(args, "check_rekor", False):
+            from . import rekor as rekor_mod
+            records = [r for r in witness_mod.load_witness_entries(out)
+                       if r.get("kind") == "rekor"]
+            if not records:
+                print("no Rekor records in the witness log — publish "
+                      "one with `agenttrace witness --rekor`",
+                      file=sys.stderr)
+                return 2
+            all_ok = True
+            for record in records:
+                ok, detail = rekor_mod.verify_rekor_record(
+                    record, args.anchors,
+                    base_url=args.rekor_url or rekor_mod.DEFAULT_URL)
+                print(f"Rekor {'OK' if ok else 'FAILED'} — "
+                      f"{record['event_count']} events, "
+                      f"uuid {record['rekor_uuid'][:16]}...: {detail}")
+                all_ok = all_ok and ok
+            return 0 if all_ok else 1
+        if getattr(args, "rekor", False):
+            from . import rekor as rekor_mod
+            url = args.rekor_url or rekor_mod.DEFAULT_URL
+            print(f"publishing the latest anchor's payload (head hash, "
+                  f"event count, public key) to the PUBLIC transparency "
+                  f"log at {url} — once accepted it is public "
+                  f"permanently; that permanence is the point.")
+            record = rekor_mod.publish_anchor(args.anchors, out, key,
+                                              base_url=url)
+            print(f"anchor for {record['event_count']} events is in "
+                  f"the public log: index {record['log_index']}, "
+                  f"uuid {record['rekor_uuid']}")
+            print(f"recorded in the witness log -> {out}")
+            return 0
         record = witness_mod.witness_latest(args.anchors, out, key)
     except ValueError as exc:
+        print(f"cannot witness: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # RekorError and transport failures
         print(f"cannot witness: {exc}", file=sys.stderr)
         return 2
     print(f"witnessed anchor for {record['event_count']} events "
@@ -431,6 +468,146 @@ def cmd_witness(args) -> int:
     print("publish that witness file somewhere public (a public repo, a "
           "web page) — that is what makes the history un-rewritable.")
     return 0
+
+
+def cmd_provenance(args) -> int:
+    import json as _json
+    from . import provenance as provenance_mod
+    events = store_mod.load_events(args.store)
+    graph = provenance_mod.build_graph(events, trace_id=args.trace_id)
+    if args.format == "dot":
+        text = provenance_mod.render_dot(graph)
+    else:
+        text = _json.dumps(graph, indent=2) + "\n"
+    if args.out:
+        Path(args.out).write_text(text)
+        print(f"provenance graph written to {args.out}: "
+              f"{len(graph['nodes'])} events, {len(graph['edges'])} "
+              f"links, {len(graph['decisions'])} decision(s)")
+    else:
+        print(text, end="")
+    return 0
+
+
+def cmd_cost(args) -> int:
+    from . import costing as costing_mod
+    if args.action == "record":
+        if not args.customer or args.amount is None:
+            print("cost record needs --customer and --amount",
+                  file=sys.stderr)
+            return 2
+        try:
+            ev = costing_mod.record_cost(
+                args.store, customer=args.customer,
+                amount_usd=args.amount, decision_seq=args.decision_seq,
+                model=args.model, input_tokens=args.input_tokens,
+                output_tokens=args.output_tokens, note=args.note or "")
+        except ValueError as exc:
+            print(f"cannot record cost: {exc}", file=sys.stderr)
+            return 2
+        print(f"cost recorded at seq {ev['seq']}: {args.customer} "
+              f"${ev['payload']['amount_usd']}"
+              + (f" for decision #{args.decision_seq}"
+                 if args.decision_seq is not None else ""))
+        return 0
+    events = store_mod.load_events(args.store) \
+        if Path(args.store).exists() else []
+    if args.action == "totals":
+        totals = costing_mod.customer_totals(events)
+        if args.customer:
+            totals = {k: v for k, v in totals.items()
+                      if k == args.customer}
+        if not totals:
+            print("no cost records in this store")
+            return 0
+        for customer, row in sorted(totals.items()):
+            print(f"  {customer}: ${row['total_usd']} across "
+                  f"{row['events']} cost event(s)")
+        return 0
+    if args.action == "seal":
+        ev = costing_mod.seal_totals(args.store)
+        p = ev["payload"]
+        print(f"sealed at seq {ev['seq']}: {p['cost_events']} cost "
+              f"event(s) through seq {p['sealed_through_seq']}, "
+              f"totals {p['totals']}")
+        return 0
+    ok, detail = costing_mod.verify_seal(events)
+    print(f"Cost seal {'OK' if ok else 'FAILED'} — {detail}")
+    return 0 if ok else 1
+
+
+def cmd_erase(args) -> int:
+    from . import erasure as erasure_mod
+    if args.action == "keygen":
+        try:
+            fp = erasure_mod.add_subject_key(args.keyring, args.subject)
+        except ValueError as exc:
+            print(f"cannot create key: {exc}", file=sys.stderr)
+            return 2
+        print(f"subject key created in {args.keyring} "
+              f"(fingerprint {fp})")
+        print("keep the keyring OUTSIDE the record and back it up "
+              "separately — but know that a keyring backup defeats a "
+              "later erasure: when a subject is shredded, its key "
+              "must be destroyed in the backups too.")
+        return 0
+    if not args.confirm:
+        print("shredding is irreversible: the subject's key is "
+              "destroyed and the encrypted payloads become "
+              "unrecoverable. Re-run with --confirm to proceed.",
+              file=sys.stderr)
+        return 2
+    if not args.store:
+        print("erase shred needs a store (--store or a saved one)",
+              file=sys.stderr)
+        return 2
+    try:
+        receipt = erasure_mod.erase_subject(args.store, args.keyring,
+                                            args.subject)
+    except (ValueError, erasure_mod.KeyUnavailable) as exc:
+        print(f"cannot shred: {exc}", file=sys.stderr)
+        return 2
+    p = receipt["payload"]
+    print(f"erasure receipt recorded at seq {receipt['seq']}: "
+          f"{p['events_shredded']} encrypted event(s) shredded "
+          f"(key fingerprint {p['key_fingerprint']}); the chain "
+          f"still verifies and the receipt is signed at the next "
+          f"anchor. Plaintext events and event metadata are not "
+          f"affected — see docs/CONCEPTS.md.")
+    return 0
+
+
+def cmd_replay_verdict(args) -> int:
+    from . import verdict as verdict_mod
+    events = store_mod.load_events(args.store)
+    verdict = verdict_mod.verdict_for_trace(events, args.trace_id)
+    for d in verdict["decisions"]:
+        print(f"  #{d['seq']} {d['decision_point']}: {d['status']} — "
+              f"{d['detail']}")
+    print(f"replay verdict for {args.trace_id}: {verdict['verdict']} "
+          f"({verdict['counts']['verified']} verified, "
+          f"{verdict['counts']['diverged']} diverged, "
+          f"{verdict['counts']['unverifiable']} unverifiable)")
+    code = {"VERIFIED": 0, "DIVERGED": 1}.get(verdict["verdict"], 2)
+    payload = dict(verdict)
+    if args.against:
+        events_b = store_mod.load_events(args.store_b) \
+            if args.store_b else events
+        comparison = verdict_mod.compare_runs(events, args.trace_id,
+                                              events_b, args.against)
+        print(f"against {args.against}: {comparison['verdict']}")
+        for div in comparison["divergences"]:
+            print(f"  DIVERGENCE [{div['kind']}] {div['detail']}")
+        payload["comparison"] = comparison
+        if comparison["verdict"] == "DIVERGED":
+            code = 1
+        elif code == 2 and comparison["verdict"] == "MATCH":
+            code = 0
+    if args.record:
+        ev = verdict_mod.record_verdict(args.store, payload)
+        print(f"verdict recorded in the record at seq {ev['seq']} "
+              f"(signed at the next anchor)")
+    return code
 
 
 def cmd_query(args) -> int:
@@ -571,7 +748,89 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--verify", action="store_true",
                    help="check the witness log against the anchor log "
                         "instead of appending")
+    p.add_argument("--rekor", action="store_true",
+                   help="publish the latest anchor to a public Rekor "
+                        "transparency log instead (Ed25519 anchors "
+                        "only) — a witness the operator does not "
+                        "control; the entry becomes public permanently")
+    p.add_argument("--rekor-url",
+                   help="Rekor instance base URL (default: the public "
+                        "Sigstore log, https://rekor.sigstore.dev)")
+    p.add_argument("--check-rekor", action="store_true",
+                   help="verify every Rekor record in the witness log "
+                        "against the live public log (inclusion proof "
+                        "included)")
     p.set_defaults(func=cmd_witness)
+
+    p = sub.add_parser("provenance", help="export the decision-"
+                                          "provenance graph: tool "
+                                          "output -> decision -> "
+                                          "action, with the policy in "
+                                          "force linked in")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--trace-id", help="limit the graph to one trace "
+                                      "(default: the whole store)")
+    p.add_argument("--format", choices=("json", "dot"), default="json",
+                   help="json: nodes/edges/decisions data. dot: "
+                        "Graphviz rendering (window-inference edges "
+                        "dashed)")
+    p.add_argument("--out", help="write the export here (default: stdout)")
+    p.set_defaults(func=cmd_provenance)
+
+    p = sub.add_parser("cost", help="first-class cost records with "
+                                    "per-customer sealed totals for "
+                                    "chargeback")
+    p.add_argument("action", choices=("record", "totals", "seal",
+                                      "verify"))
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--customer", help="customer the cost belongs to "
+                                      "(record / totals filter)")
+    p.add_argument("--amount", help="amount in USD as a decimal "
+                                    "string, e.g. 1.25 (record)")
+    p.add_argument("--decision-seq", type=int,
+                   help="seq of the decision record this spend "
+                        "belongs to (record)")
+    p.add_argument("--model", help="model that incurred the cost "
+                                  "(record)")
+    p.add_argument("--input-tokens", type=int)
+    p.add_argument("--output-tokens", type=int)
+    p.add_argument("--note")
+    p.set_defaults(func=cmd_cost)
+
+    p = sub.add_parser("erase", help="crypto-shredded erasure: "
+                                     "per-subject encryption keys, "
+                                     "destroyed on erasure (GDPR) "
+                                     "while the chain stays verifiable")
+    p.add_argument("action", choices=("keygen", "shred"))
+    p.add_argument("--store", help="store JSONL (shred; default: the path saved by `agenttrace setup`)")
+    p.add_argument("--keyring", required=True,
+                   help="the operator-held keyring file (outside the "
+                        "record, mode 600)")
+    p.add_argument("--subject", required=True,
+                   help="the subject identifier (only its one-way "
+                        "reference ever enters the record)")
+    p.add_argument("--confirm", action="store_true",
+                   help="required for shred: destruction is "
+                        "irreversible")
+    p.set_defaults(func=cmd_erase)
+
+    p = sub.add_parser("replay-verdict", help="re-derive every "
+                                              "decision in a trace "
+                                              "from its recorded "
+                                              "inputs and report "
+                                              "divergence")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--trace-id", required=True)
+    p.add_argument("--against",
+                   help="a second trace to compare this run against "
+                        "(same decisions, same cost, same event "
+                        "classes -> MATCH)")
+    p.add_argument("--store-b", help="second store file for --against "
+                                     "(default: same store)")
+    p.add_argument("--record", action="store_true",
+                   help="append the verdict to the record as an "
+                        "attestation event")
+    p.set_defaults(func=cmd_replay_verdict)
 
     p = sub.add_parser("evidence", help="generate the assessor-ready "
                                         "evidence pack from a verified "
@@ -726,7 +985,9 @@ def main(argv: list[str] | None = None) -> int:
                                           "query", "render", "replay",
                                           "diff", "evidence", "bundle",
                                           "coverage", "policy",
-                                          "approve") and not args.store:
+                                          "approve", "provenance",
+                                          "cost", "replay-verdict") \
+            and not args.store:
         parser.error("no store given and none saved — run "
                      "`agenttrace setup` first, or pass --store")
     if getattr(args, "command", None) == "anchor" and not args.anchors:

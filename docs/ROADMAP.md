@@ -27,29 +27,53 @@ so are the counterarguments, which are listed with the plan.
   was *not* captured), policy snapshots and retention/legal-hold
   changes, human approval receipts bound to an action's hash.
   (`agenttrace coverage`, `policy`, `approve`)
+- **Decision-provenance graph** — the exportable chain from tool
+  output → decision → action, with the policy snapshot in force
+  linked in (its file digest rides on the edge). Links the payload
+  itself names (call IDs, span parenting) are kept distinct from
+  ordering inference, and labelled so in the export.
+  (`agenttrace provenance`; spec: ci/PROVENANCE_SPEC.md)
+- **Witness via a public transparency log** — anchors published to
+  Sigstore's public Rekor log, a witness with other people's
+  monitors watching it. The production swarm anchor (1,956 events)
+  has been in the public log since 2026-12-15 — log index
+  4430772253 — and its RFC 6962 inclusion proof verifies against
+  the live tree. (`agenttrace witness --rekor`, `--check-rekor`;
+  spec: ci/REKOR_WITNESS_SPEC.md)
+- **Per-decision cost sealing** — a first-class `cost_record` event
+  type (Decimal-exact amounts, optionally bound to a decision's
+  seq) with per-customer totals sealed into the record: the seal
+  commits the totals and a Merkle root over the cost events, and
+  verification re-derives both. (`agenttrace cost`; spec:
+  ci/COST_SEALING_SPEC.md)
+- **Crypto-shredded erasure** — per-subject AES-256-GCM keys so a
+  GDPR erasure destroys the key, keeps the chain verifiable, and
+  records a signed-at-next-anchor erasure receipt. Built to the
+  full spec + adversarial review written before the code.
+  (`agenttrace erase`; ci/ERASURE_SPEC.md)
+- **Deterministic replay verdict** — TraceReplay reconstructs
+  state; the verdict re-derives every decision in a trace from its
+  recorded inputs (groundedness claims recomputed against their
+  threshold, canary records checked verbatim against the verdict
+  event, gate decisions matched to their recorded tool calls) and
+  reports VERIFIED / DIVERGED / UNVERIFIABLE per decision, plus a
+  cross-run equivalence verdict. (`agenttrace replay-verdict`;
+  spec: ci/REPLAY_VERDICT_SPEC.md)
 
 ## Next
 
-- **Decision-provenance graph** — an explicit, exportable chain from
-  tool output → decision → action, with the policy snapshot in force
-  linked in. AU-3 and AI RMF MANAGE 4.1 both ask for reconstruction;
-  the decision records exist, the linked export does not yet.
-- **Witness via a public transparency log** — publishing anchors to a
-  Rekor-style public log as an alternative witness, so the witness
-  lives somewhere with other people's monitors watching it.
-- **Per-decision cost sealing** — producers already can emit cost;
-  the missing piece is a first-class cost event type with per-customer
-  sealed totals for chargeback.
+Nothing is currently staged here: the December 2026 roadmap above
+is fully built. What the evidence says to want next, honestly
+bounded:
 
-## Later / specced, not yet built
-
-- **Crypto-shredded erasure** — per-subject keys so a GDPR erasure
-  destroys the key, keeps the chain verifiable, and issues a signed
-  erasure receipt. Highest risk item here: it touches the record
-  format, so it gets a full spec and adversarial review before code.
-- **Deterministic replay verification** — TraceReplay reconstructs
-  state; the upgrade is a replay *verdict*: re-executing a recorded
-  run against its recorded tool outputs and reporting divergence.
+- **Buyer evidence before more mechanism.** The Critic's standing
+  verdict — the combination is unowned, the buyer evidence is
+  zero — still governs: the hosted evidence vault stays sequenced
+  after pilot signal, deliberately not built.
+- **Checkpoint verification for Rekor records.** The one declared
+  cryptographic gap in what shipped: `--check-rekor` verifies
+  inclusion proofs, not the signed tree head against Rekor's
+  published log key.
 
 ## The counterarguments, kept on purpose
 

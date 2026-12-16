@@ -444,6 +444,117 @@ canonical JSON, computed by the producer before dispatch). The
 receipt cannot be re-pointed at a different action without breaking
 its binding.
 
+## witness --rekor — publish an anchor to the public transparency log
+
+```bash
+agenttrace witness --anchors PATH --rekor [--rekor-url URL]
+agenttrace witness --anchors PATH --check-rekor [--rekor-url URL]
+```
+
+`--rekor` publishes the latest anchor to Sigstore's public Rekor
+log (default; `--rekor-url` names another instance). Only Ed25519
+anchors can be published — the anchor's own signature is the
+submission, so no private key is involved. The CLI warns before
+submitting: the entry (head hash, event count, public key) becomes
+public permanently. That permanence is the point — it is a witness
+the operator does not control. The response (entry UUID, log
+index, inclusion proof) is appended to the witness log as a
+`rekor` record in the same hash chain.
+
+`--check-rekor` re-fetches every Rekor record's entry from the
+live log and verifies it: the body binds to the same anchor
+payload (Rekor stores entries in canonical hashed form — the
+payload's SHA-256 in place of the content), the signature
+matches, and the RFC 6962 inclusion proof folds up to the root
+hash the log returns. Exit 1 if any record fails. Note: the
+checkpoint (signed tree head) signature is not verified — the
+declared gap is in ci/REKOR_WITNESS_SPEC.md.
+
+## provenance — the decision-provenance graph
+
+```bash
+agenttrace provenance --store PATH [--trace-id ID]
+                      [--format json|dot] [--out FILE]
+```
+
+Exports the linked chain an assessor asks for: tool output →
+decision → action, with the policy in force linked into each
+decision. Every edge carries its basis: `explicit` (the payload
+names the link — a shared call ID, span parenting, a producer's
+`based_on_seqs`), `window` (ordering inside one trace — inference,
+labelled as inference everywhere including the export header), or
+`policy` (the latest policy snapshot/change before the decision,
+with its file SHA-256 on the edge). JSON is the full
+nodes/edges/decisions data; `dot` renders Graphviz with window
+edges dashed. Exit 0.
+
+## cost — cost records and sealed per-customer totals
+
+```bash
+agenttrace cost record --store PATH --customer NAME --amount 1.25
+                       [--decision-seq N] [--model M]
+                       [--input-tokens N] [--output-tokens N]
+                       [--note TEXT]
+agenttrace cost totals --store PATH [--customer NAME]
+agenttrace cost seal    --store PATH
+agenttrace cost verify  --store PATH
+```
+
+`record` appends a first-class `cost_record` event. Amounts are
+decimal strings summed with `Decimal` — never floats — and the
+CLI rejects anything that is not a valid non-negative decimal.
+`seal` appends a `cost_seal` attestation committing the
+per-customer totals, the cost-event count, the head it seals, and
+a Merkle root over the cost events' hashes; the seal is signed at
+the next anchor like every event. `verify` re-derives the totals
+and the root from the sealed prefix and names any drift. Exit 1
+when verification fails or no seal exists. A seal proves the
+totals match the cost events in the record; it cannot prove a
+producer reported its costs completely.
+
+## erase — crypto-shredded erasure
+
+```bash
+agenttrace erase keygen --keyring PATH --subject ID
+agenttrace erase shred  --store PATH --keyring PATH --subject ID
+                        --confirm
+```
+
+Per-subject encryption for GDPR-style erasure (full spec +
+adversarial review: ci/ERASURE_SPEC.md). Producers encrypt a
+subject's payloads at capture under that subject's AES-256-GCM
+key (held in the operator's keyring file, mode 600, outside the
+record; the record itself only ever holds a one-way subject
+reference and ciphertext). `shred` destroys the subject's key and
+appends a signed-at-next-anchor `erasure_receipt`: the payloads
+become unrecoverable while the chain still verifies end to end.
+`--confirm` is required — destruction is irreversible. Scope,
+stated plainly: plaintext-captured events, event metadata,
+keyring backups, and pre-erasure store copies are not affected.
+
+## replay-verdict — re-derive a trace's decisions
+
+```bash
+agenttrace replay-verdict --store PATH --trace-id ID
+                          [--against ID] [--store-b PATH]
+                          [--record]
+```
+
+Re-derives every decision record in the trace from its recorded
+inputs, under the producer conventions the record carries:
+factory-floor groundedness (each claim's flag recomputed against
+the recorded threshold), canary (the record's evidence checked
+verbatim against the trace's compare_verdict event), gate (the
+decision's call ID matched to the recorded tool event). Each
+decision is VERIFIED, DIVERGED (the field and both values are
+named), or UNVERIFIABLE (no recorded basis — a first-class
+outcome, never folded into VERIFIED). `--against` adds a
+cross-run equivalence verdict (MATCH / DIVERGED) against a second
+trace. `--record` appends the verdict to the record itself.
+Exit 0 = VERIFIED/MATCH, 1 = DIVERGED, 2 = nothing to judge.
+This re-derives decisions from recorded inputs; it does not
+re-run producer code.
+
 ## Companion entry point: agenttrace-run
 
 Not a `cli.py` subcommand — a separate console script

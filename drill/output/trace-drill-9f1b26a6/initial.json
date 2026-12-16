@@ -1,0 +1,70 @@
+{
+  "instances": {
+    "i-81e986772cc56f7f3": {
+      "state": "stopped",
+      "tags": {
+        "Name": "checkout-api-2",
+        "blastradius:managed": "true",
+        "health": "unknown",
+        "service": "checkout-api",
+        "version": "1.0"
+      },
+      "type": "t3.micro"
+    },
+    "i-f075af4aca1c9b281": {
+      "state": "running",
+      "tags": {
+        "Name": "checkout-api-1",
+        "blastradius:managed": "true",
+        "health": "healthy",
+        "service": "checkout-api",
+        "version": "2.0"
+      },
+      "type": "t3.micro"
+    },
+    "i-f0fb3a3d2f44dc8c9": {
+      "state": "running",
+      "tags": {
+        "Name": "checkout-api-3",
+        "blastradius:managed": "true",
+        "fault": "bad-disk",
+        "health": "failed",
+        "service": "checkout-api",
+        "version": "2.0"
+      },
+      "type": "t3.micro"
+    }
+  },
+  "volumes": {
+    "vol-7729cdd1c9263e99e": {
+      "attachments": [
+        "i-f0fb3a3d2f44dc8c9"
+      ],
+      "az": "us-east-1a",
+      "size": 8,
+      "state": "in-use",
+      "tags": {},
+      "type": "gp2"
+    },
+    "vol-9f60bdf238353a749": {
+      "attachments": [
+        "i-f075af4aca1c9b281"
+      ],
+      "az": "us-east-1a",
+      "size": 8,
+      "state": "in-use",
+      "tags": {},
+      "type": "gp2"
+    },
+    "vol-ac0c6e3d6a7a0dc36": {
+      "attachments": [
+        "i-81e986772cc56f7f3"
+      ],
+      "az": "us-east-1a",
+      "size": 8,
+      "state": "in-use",
+      "tags": {},
+      "type": "gp2"
+    }
+  }
+}

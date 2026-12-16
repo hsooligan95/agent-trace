@@ -314,6 +314,21 @@ def render_markdown(report: dict) -> str:
         lines.append("- Redaction: no redaction markers in this record "
                      "(either nothing matched the patterns, or the "
                      "producers did not capture raw values).")
+    cost_records = [e for e in report["events"]
+                    if e.get("type") == "cost_record"]
+    if cost_records:
+        from . import costing as costing_mod
+        totals = costing_mod.customer_totals(report["events"])
+        seal_ok, seal_detail = costing_mod.verify_seal(report["events"])
+        lines.append("- Sealed cost (first-class cost records): "
+                     + ", ".join(f"{c} ${t['total_usd']}"
+                                 for c, t in sorted(totals.items()))
+                     + f". Latest seal: "
+                       f"{'OK' if seal_ok else 'NOT VERIFIED'} — "
+                       f"{seal_detail}. Totals are Decimal-exact and "
+                       f"the seal commits to the cost events' Merkle "
+                       f"root, so a quoted total can be re-derived, "
+                       f"not just asserted.")
     lines += ["", "## Control mapping", "",
               "| Requirement | How AgentTrace addresses it | Evidence in "
               "this record | Gap |",

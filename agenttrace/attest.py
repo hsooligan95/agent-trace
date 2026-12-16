@@ -38,7 +38,9 @@ def _record(store_path, type_, payload, source="agenttrace"):
                       source=source, agent="agenttrace-cli",
                       type=type_, payload=payload)
     store_mod.append_events(store_path, [event])
-    return event
+    # Return the event AS STORED (with seq/hash): callers print the
+    # seq, and a pre-store event has none.
+    return store_mod.load_events(store_path)[-1]
 
 
 def load_expectations(path) -> list[str]:

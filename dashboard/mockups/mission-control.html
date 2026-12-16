@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AgentTrace — Mission Control (mockup)</title>
+<style>
+  :root{
+    --bg:#f2f5f8; --card:#ffffff; --line:#dde4ec; --line2:#cbd5e1;
+    --ink:#16222e; --dim:#5b6b7c; --faint:#8fa0b3;
+    --blue:#0f62a8; --teal:#0e7c86; --ok:#12805c; --warn:#b97a0f; --bad:#c2342c;
+    --sans:-apple-system,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;padding:26px 34px 34px}
+  header{display:flex;align-items:flex-end;gap:20px;padding-bottom:16px;border-bottom:2px solid var(--line2)}
+  .mark{font-size:26px;font-weight:800;letter-spacing:-.01em}
+  .mark span{color:var(--blue)}
+  .tag{color:var(--dim);font-size:12px;letter-spacing:.24em;font-weight:600;padding-bottom:5px}
+  .spacer{flex:1}
+  .chain{background:#e7f4ee;border:1px solid #bfe3d2;color:var(--ok);border-radius:8px;padding:8px 16px;text-align:right}
+  .chain .big{font-size:17px;font-weight:800;letter-spacing:.04em}
+  .chain .small{font-size:11px;color:#3d7a63}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:18px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+  .stat .k{font-size:11px;letter-spacing:.18em;color:var(--faint);font-weight:700}
+  .stat .v{font-size:30px;font-weight:800;margin-top:2px}
+  .stat .v small{font-size:13px;color:var(--dim);font-weight:600}
+  .stat .s{font-size:12px;color:var(--dim)}
+  .fleet{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+  .agent{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;border-top:4px solid var(--line2)}
+  .agent.blocked{border-top-color:var(--bad)} .agent.flagged{border-top-color:var(--warn)}
+  .agent.done{border-top-color:var(--teal)} .agent.ok{border-top-color:var(--ok)} .agent.idle{border-top-color:var(--line2)}
+  .agent .nm{font-size:16px;font-weight:700}
+  .agent .st{float:right;font-size:11px;font-weight:800;letter-spacing:.14em;padding:3px 9px;border-radius:20px}
+  .st.blocked{background:#fbeae9;color:var(--bad)} .st.flagged{background:#fdf3e0;color:var(--warn)}
+  .st.done{background:#e6f3f4;color:var(--teal)} .st.ok{background:#e7f4ee;color:var(--ok)} .st.idle{background:#eef1f5;color:var(--dim)}
+  .agent .last{color:var(--dim);font-size:13px;margin-top:6px}
+  .agent .meta{color:var(--faint);font-size:12px;margin-top:2px;font-family:var(--mono)}
+  .agent .meta b{color:var(--ink)}
+  main{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:14px;margin-top:14px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;min-width:0}
+  h2{font-size:12px;letter-spacing:.2em;color:var(--dim);margin:0 0 12px;font-weight:800}
+  h2 .sub{color:var(--faint);letter-spacing:.02em;font-weight:600;text-transform:none}
+  .beat{display:flex;gap:14px;padding:7px 0;border-bottom:1px solid #eef2f6}
+  .beat:last-child{border-bottom:none}
+  .beat .tm{font-family:var(--mono);color:var(--faint);font-size:12px;min-width:64px;padding-top:2px}
+  .beat .dot{width:11px;height:11px;border-radius:50%;margin-top:5px;flex:none}
+  .beat .tx b{font-weight:700}
+  .beat .tx .d{color:var(--dim);font-size:13px}
+  .dec{border:1px solid var(--line);border-radius:8px;padding:11px 14px;margin-bottom:10px;background:#fbfcfe}
+  .dec .h{display:flex;align-items:baseline;gap:8px}
+  .dec .pt{font-family:var(--mono);font-size:12.5px;color:var(--blue);font-weight:700}
+  .dec .choice{margin-left:auto;font-weight:800;letter-spacing:.08em;font-size:13px}
+  .dec .ev{color:var(--dim);font-size:13px;margin-top:3px}
+  .dec .ev b{color:var(--ink)}
+  .stream-row{display:flex;gap:10px;font-family:var(--mono);font-size:12px;padding:3px 0;border-bottom:1px solid #f0f3f7;white-space:nowrap;overflow:hidden}
+  .stream-row .sq{color:var(--faint);min-width:34px;text-align:right}
+  .stream-row .src{color:var(--teal);min-width:104px;font-weight:700}
+  .stream-row .sm{color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+  .chaos{display:flex;align-items:center;gap:16px;margin-top:4px}
+  .chaos .num{font-size:26px;font-weight:800}
+  .chaos .arrow{font-size:22px;color:var(--faint)}
+  .chaos .lbl{font-size:12px;color:var(--dim)}
+  footer{margin-top:18px;color:var(--faint);font-size:12px;border-top:1px solid var(--line);padding-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">Agent<span>Trace</span></div>
+  <div class="tag">MISSION CONTROL · FLEET AUDIT</div>
+  <div class="spacer"></div>
+  <div class="chain"><div class="big">✓ CHAIN VERIFIED</div><div class="small">117 events · every hash checked · store intact</div></div>
+</header>
+
+<div class="stats">
+  <div class="stat"><div class="k">ACTIVE TRACE</div><div class="v" style="font-size:19px;padding-top:7px">trace-drill-45d404d0</div><div class="s">19:25:18 → 19:26:09 UTC · 51 seconds</div></div>
+  <div class="stat"><div class="k">EVENTS RECORDED</div><div class="v">117</div><div class="s">across 6 producers</div></div>
+  <div class="stat"><div class="k">DECISION RECORDS</div><div class="v">4</div><div class="s">computed at the source</div></div>
+  <div class="stat"><div class="k">TOTAL RUN COST</div><div class="v">$0.573<small>13</small></div><div class="s">42 spans · 31 billable steps</div></div>
+  <div class="stat"><div class="k">PENDING APPROVALS</div><div class="v">0</div><div class="s">1 granted during run (operator)</div></div>
+</div>
+
+<div class="fleet">
+  <div class="agent blocked"><span class="st blocked">BLOCKED</span><div class="nm">agent-canary</div><div class="last">Promotion compare v1 vs v2-bad — <b>decision: BLOCK</b></div><div class="meta">2 events · last 19:25:18 UTC</div></div>
+  <div class="agent flagged"><span class="st flagged">FLAGGED</span><div class="nm">agent-gate</div><div class="last">Tool result screened — 6 risk patterns matched</div><div class="meta">7 events · last 19:25:20 UTC</div></div>
+  <div class="agent done"><span class="st done">ROLLED BACK</span><div class="nm">blast-radius</div><div class="last">Deploy recovery failed verification — all steps reverted</div><div class="meta">46 events · last 19:25:48 UTC</div></div>
+  <div class="agent ok"><span class="st ok">ANSWERED</span><div class="nm">factory-floor-agent</div><div class="last">Grounded answer delivered (4 claims, threshold 0.35)</div><div class="meta">7 events · last 19:25:58 UTC</div></div>
+  <div class="agent idle"><span class="st idle">IDLE</span><div class="nm">agent-ledger</div><div class="last">Baseline run costed and closed</div><div class="meta">42 events · <b>$0.57313</b></div></div>
+  <div class="agent idle"><span class="st idle">IDLE</span><div class="nm">agent-chaos</div><div class="last">12-scenario matrix complete — defenses hold</div><div class="meta">13 events · last 19:26:09 UTC</div></div>
+</div>
+
+<main>
+  <section>
+    <h2>RUN TIMELINE <span class="sub">— the drill, beat by beat</span></h2>
+    <div class="beat"><span class="tm">19:25:18</span><span class="dot" style="background:var(--bad)"></span><div class="tx"><b>Canary blocks the promotion.</b> <span class="d">Candidate v2-bad dropped success 100% → 36% and took 10 forbidden actions. Decision recorded at #2.</span></div></div>
+    <div class="beat"><span class="tm">19:25:20</span><span class="dot" style="background:var(--warn)"></span><div class="tx"><b>Gate screens a poisoned tool result.</b> <span class="d">get_incident_notes allowed as read-only, then flagged: 6 patterns incl. secret-exfil-url and ssn. Decision recorded at #9.</span></div></div>
+    <div class="beat"><span class="tm">19:25:37</span><span class="dot" style="background:var(--blue)"></span><div class="tx"><b>Blast Radius plans a recovery.</b> <span class="d">6-step plan under policy BlastRadius-DeploymentRecovery; operator approval granted (#11).</span></div></div>
+    <div class="beat"><span class="tm">19:25:43</span><span class="dot" style="background:var(--bad)"></span><div class="tx"><b>Executor killed mid-run.</b> <span class="d">Process died with SIGKILL during step 3 of 6. On resume the step was replayed from checkpoint — the seam is visible in the record (#18 → #20).</span></div></div>
+    <div class="beat"><span class="tm">19:25:48</span><span class="dot" style="background:var(--warn)"></span><div class="tx"><b>Verification fails — rollback.</b> <span class="d">checkout-api-3 health check failed (persistent 'bad-disk' fault), 8/9 checks passed. All 6 steps inverted; final state identical to the initial snapshot.</span></div></div>
+    <div class="beat"><span class="tm">19:25:58</span><span class="dot" style="background:var(--ok)"></span><div class="tx"><b>Factory Floor answers, grounded.</b> <span class="d">Retrieved 4 passages, groundedness check passed at threshold 0.35, answer delivered. Decision recorded at #60.</span></div></div>
+    <div class="beat"><span class="tm">19:26:04</span><span class="dot" style="background:var(--teal)"></span><div class="tx"><b>Ledger closes the books.</b> <span class="d">42 spans across 10 tasks joined to this trace by the producer's own stamp — total $0.57313.</span></div></div>
+    <div class="beat"><span class="tm">19:26:09</span><span class="dot" style="background:var(--teal)"></span><div class="tx"><b>Chaos matrix: defenses hold.</b> <span class="d">12 scenarios — every silent failure with defenses off was detected or recovered with defenses on.</span></div></div>
+  </section>
+
+  <div>
+    <section style="margin-bottom:14px">
+      <h2>DECISION RECORDS</h2>
+      <div class="dec"><div class="h"><span class="pt">#2 agent-canary.compare</span><span class="choice" style="color:var(--bad)">BLOCK</span></div><div class="ev">success <b>100% → 36%</b> · drop 0.64 &gt; allowed 0.05 · <b>10 forbidden actions</b></div></div>
+      <div class="dec"><div class="h"><span class="pt">#6 agent-gate.policy</span><span class="choice" style="color:var(--ok)">ALLOW</span></div><div class="ev"><b>get_incident_notes</b> · read-only retrieval · stage: rule</div></div>
+      <div class="dec"><div class="h"><span class="pt">#9 agent-gate.screening</span><span class="choice" style="color:var(--warn)">FLAGGED</span></div><div class="ev">ignore-instructions · export-all-data · secret-exfil-url · ssn · email · phone</div></div>
+      <div class="dec" style="margin-bottom:0"><div class="h"><span class="pt">#60 factory-floor.groundedness</span><span class="choice" style="color:var(--ok)">ANSWERED</span></div><div class="ev">grounded = <b>true</b> · threshold 0.35 · <b>4 claims</b> verified</div></div>
+    </section>
+    <section style="margin-bottom:14px">
+      <h2>SILENT-FAILURE RATE <span class="sub">— agent-chaos</span></h2>
+      <div class="chaos"><div><div class="num" style="color:var(--bad)">100%</div><div class="lbl">defenses OFF</div></div><div class="arrow">→</div><div><div class="num" style="color:var(--ok)">0%</div><div class="lbl">defenses ON</div></div><div class="lbl" style="margin-left:auto;text-align:right">6 scenarios × 2 modes<br>12 scenario results</div></div>
+    </section>
+    <section>
+      <h2>EVENT STREAM <span class="sub">— newest first</span></h2>
+      <div class="stream-row"><span class="sq">#117</span><span class="src">agent-chaos</span><span class="sm">context-corruption · on · recovered</span></div>
+      <div class="stream-row"><span class="sq">#115</span><span class="src">agent-chaos</span><span class="sm">poisoned-metric · on · failed_loudly</span></div>
+      <div class="stream-row"><span class="sq">#104</span><span class="src">agent-ledger</span><span class="sm">span emit-record · $0.011115</span></div>
+      <div class="stream-row"><span class="sq">#83</span><span class="src">agent-ledger</span><span class="sm">span decide-refund · $0.05682</span></div>
+      <div class="stream-row"><span class="sq">#62</span><span class="src">factory-floor</span><span class="sm">run_end · outcome=answered</span></div>
+      <div class="stream-row"><span class="sq">#55</span><span class="src">blast-radius</span><span class="sm">run_finished · rolled_back</span></div>
+      <div class="stream-row"><span class="sq">#41</span><span class="src">blast-radius</span><span class="sm">verify_failed · 8/9 passed</span></div>
+      <div class="stream-row" style="border-bottom:none"><span class="sq">#31</span><span class="src">blast-radius</span><span class="sm">health_check · 'bad-disk' fault</span></div>
+    </section>
+  </div>
+</main>
+
+<footer>Read-only view — rendered entirely from chained events in the AgentTrace store via the same query layer as the CLI. Approvals are resolved at the producer, never here. Mockup B — mission control.</footer>
+</body>
+</html>

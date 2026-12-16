@@ -1,0 +1,3620 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "agentledger"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "agentledger",
+            "version": "0.1.0"
+          },
+          "spans": [
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "bf25be63f1eb15a1",
+              "parentSpanId": "",
+              "name": "run baseline",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138232209137",
+              "endTimeUnixNano": "1795385142007532064",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "run"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agenttrace.trace_id",
+                  "value": {
+                    "stringValue": "trace-drill-9f1b26a6"
+                  }
+                },
+                {
+                  "key": "agenttrace.instance",
+                  "value": {
+                    "stringValue": "default"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "b8782033ac2bb2d6",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task invoice-approval",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138232334966",
+              "endTimeUnixNano": "1795385138531181837",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "invoice-approval"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "b27ec82af5a05644",
+              "parentSpanId": "b8782033ac2bb2d6",
+              "name": "step extract-total",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138240757215",
+              "endTimeUnixNano": "1795385138241100891",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "invoice-approval"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "extract-total"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "extract"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "386"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "31"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.008115
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 161.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 161.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "f3edc6cfa86fffbf",
+              "parentSpanId": "b8782033ac2bb2d6",
+              "name": "step check-limit",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138344486642",
+              "endTimeUnixNano": "1795385138344652541",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "invoice-approval"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "check-limit"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "reason"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "421"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "691"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.05814
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 1191.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 1191.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "bb2e778c30af947e",
+              "parentSpanId": "b8782033ac2bb2d6",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138433324401",
+              "endTimeUnixNano": "1795385138433471753",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "invoice-approval"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "350"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "89"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.011925
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 159.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 159.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "273c17a4cd581ace",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task ticket-triage",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138606588780",
+              "endTimeUnixNano": "1795385138849349402",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "ticket-triage"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "f67bd901d48da016",
+              "parentSpanId": "273c17a4cd581ace",
+              "name": "step classify-ticket",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138608440800",
+              "endTimeUnixNano": "1795385138608593178",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "ticket-triage"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "classify-ticket"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "classify"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "437"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "23"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.00828
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 148.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 148.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "b5ef1e528e67b738",
+              "parentSpanId": "273c17a4cd581ace",
+              "name": "step route-queue",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138687798362",
+              "endTimeUnixNano": "1795385138687945142",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "ticket-triage"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "route-queue"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "reason"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "416"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "475"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.041865
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 1175.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 1175.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "96a3d56013a4782f",
+              "parentSpanId": "273c17a4cd581ace",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138769355655",
+              "endTimeUnixNano": "1795385138769515295",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "ticket-triage"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "356"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "72"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.01074
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 142.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 142.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "4384e1c33a152170",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task log-extraction",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138930827267",
+              "endTimeUnixNano": "1795385139194833182",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "log-extraction"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "d9661febb39948ac",
+              "parentSpanId": "4384e1c33a152170",
+              "name": "step extract-error-code",
+              "kind": 1,
+              "startTimeUnixNano": "1795385138932250523",
+              "endTimeUnixNano": "1795385138932589191",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "log-extraction"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "extract-error-code"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "extract"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "380"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "60"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0102
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 150.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 150.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "117c7681edc9cf32",
+              "parentSpanId": "4384e1c33a152170",
+              "name": "step classify-severity",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139014579094",
+              "endTimeUnixNano": "1795385139014826164",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "log-extraction"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "classify-severity"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "classify"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "426"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "18"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.00774
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 143.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 143.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "f8e3872118949fe6",
+              "parentSpanId": "4384e1c33a152170",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139097862778",
+              "endTimeUnixNano": "1795385139098003920",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "log-extraction"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "349"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "94"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.012285
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 174.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 174.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "863b6674771b49d0",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task vendor-choice",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139276371176",
+              "endTimeUnixNano": "1795385139556396973",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "vendor-choice"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "75f5c428d24846c6",
+              "parentSpanId": "863b6674771b49d0",
+              "name": "step extract-budget",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139277784948",
+              "endTimeUnixNano": "1795385139278093130",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "vendor-choice"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "extract-budget"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "extract"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "376"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "41"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.008715
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 131.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 131.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "927ad05071a53b50",
+              "parentSpanId": "863b6674771b49d0",
+              "name": "step pick-vendor",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139384089229",
+              "endTimeUnixNano": "1795385139384236380",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "vendor-choice"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "pick-vendor"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "reason"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "413"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "493"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.04317
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 1093.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 1093.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "8430649bc99cc255",
+              "parentSpanId": "863b6674771b49d0",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139475725699",
+              "endTimeUnixNano": "1795385139475869605",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "vendor-choice"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "351"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "96"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.012465
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 156.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 156.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "a5fca1ea07c43f47",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task refund-decision",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139643003533",
+              "endTimeUnixNano": "1795385140005667075",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "refund-decision"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "50b90833188b1438",
+              "parentSpanId": "a5fca1ea07c43f47",
+              "name": "step classify-sentiment",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139644659639",
+              "endTimeUnixNano": "1795385139644837035",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "refund-decision"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "classify-sentiment"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "classify"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "418"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "22"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.00792
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 117.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 117.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "27bf37ecd672a9e4",
+              "parentSpanId": "a5fca1ea07c43f47",
+              "name": "step extract-order",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139738220166",
+              "endTimeUnixNano": "1795385139738560406",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "refund-decision"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "extract-order"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "extract"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "374"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "67"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.010635
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 157.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 157.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "4558fe2333495598",
+              "parentSpanId": "a5fca1ea07c43f47",
+              "name": "step decide-refund",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139820478511",
+              "endTimeUnixNano": "1795385139820617920",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "refund-decision"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "decide-refund"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "reason"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "418"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "674"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.05682
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 1274.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 1274.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "8da77c1135744aa4",
+              "parentSpanId": "a5fca1ea07c43f47",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385139904177459",
+              "endTimeUnixNano": "1795385139904335025",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "refund-decision"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "352"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "66"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.01023
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 166.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 166.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "0d1e9bd9b60267d4",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task meeting-summary",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140088989557",
+              "endTimeUnixNano": "1795385140363538755",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "meeting-summary"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "be84f528ec485b3d",
+              "parentSpanId": "0d1e9bd9b60267d4",
+              "name": "step extract-date",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140090376218",
+              "endTimeUnixNano": "1795385140090702067",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "meeting-summary"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "extract-date"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "extract"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "375"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "40"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.008625
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 130.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 130.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "ade9b7707da4d06a",
+              "parentSpanId": "0d1e9bd9b60267d4",
+              "name": "step classify-type",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140174936328",
+              "endTimeUnixNano": "1795385140175076809",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "meeting-summary"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "classify-type"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "classify"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "414"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "19"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.007635
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 144.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 144.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "e8b39f768a46b082",
+              "parentSpanId": "0d1e9bd9b60267d4",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140273631791",
+              "endTimeUnixNano": "1795385140273795046",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "meeting-summary"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "351"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "78"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.011115
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 158.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 158.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "c01d92288141a089",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task capacity-plan",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140455720682",
+              "endTimeUnixNano": "1795385140715642569",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "capacity-plan"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "8a9ebd43c4ce503f",
+              "parentSpanId": "c01d92288141a089",
+              "name": "step extract-usage",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140457087944",
+              "endTimeUnixNano": "1795385140457388095",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "capacity-plan"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "extract-usage"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "extract"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "373"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "35"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.00822
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 125.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 125.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "a2afaee3e77c5d39",
+              "parentSpanId": "c01d92288141a089",
+              "name": "step pick-tier",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140538477736",
+              "endTimeUnixNano": "1795385140538620350",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "capacity-plan"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "pick-tier"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "reason"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "409"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "422"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.037785
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 922.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 922.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "529e2c3441e94a44",
+              "parentSpanId": "c01d92288141a089",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140632695990",
+              "endTimeUnixNano": "1795385140632839736",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "capacity-plan"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "350"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "114"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0138
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 174.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 174.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "99263c605d85c0c1",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task sla-check",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140804503373",
+              "endTimeUnixNano": "1795385141137166582",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "sla-check"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "4bd2337f3bcd3de9",
+              "parentSpanId": "99263c605d85c0c1",
+              "name": "step classify-region",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140805918366",
+              "endTimeUnixNano": "1795385140806062452",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "sla-check"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "classify-region"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "classify"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "417"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "20"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.007755
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 100.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 100.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "9adfa78ad743da69",
+              "parentSpanId": "99263c605d85c0c1",
+              "name": "step pick-action",
+              "kind": 1,
+              "startTimeUnixNano": "1795385140943919275",
+              "endTimeUnixNano": "1795385140944063661",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "sla-check"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "pick-action"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "reason"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "410"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "484"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.04245
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 1284.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 1284.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "71314655090f692d",
+              "parentSpanId": "99263c605d85c0c1",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385141046518576",
+              "endTimeUnixNano": "1795385141046706628",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "sla-check"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "351"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "63"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.00999
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 153.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 153.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "28927d9bd00fce99",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task expense-report",
+              "kind": 1,
+              "startTimeUnixNano": "1795385141238995748",
+              "endTimeUnixNano": "1795385141532492940",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "expense-report"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "29de5557cdc477ac",
+              "parentSpanId": "28927d9bd00fce99",
+              "name": "step extract-amount",
+              "kind": 1,
+              "startTimeUnixNano": "1795385141240463230",
+              "endTimeUnixNano": "1795385141240806615",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "expense-report"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "extract-amount"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "extract"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "379"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "67"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.01071
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 197.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 197.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "8981a9024d2bfad5",
+              "parentSpanId": "28927d9bd00fce99",
+              "name": "step classify-category",
+              "kind": 1,
+              "startTimeUnixNano": "1795385141333971779",
+              "endTimeUnixNano": "1795385141334121393",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "expense-report"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "classify-category"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "classify"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "407"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "14"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.007155
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 94.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 94.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "4abefb16dc777657",
+              "parentSpanId": "28927d9bd00fce99",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385141428566578",
+              "endTimeUnixNano": "1795385141428741811",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "expense-report"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "350"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "64"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.01005
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 154.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 154.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "cc3f85311fa7b0de",
+              "parentSpanId": "bf25be63f1eb15a1",
+              "name": "task access-request",
+              "kind": 1,
+              "startTimeUnixNano": "1795385141615199779",
+              "endTimeUnixNano": "1795385141925478536",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "task"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "access-request"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 0.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "ea9030c8b81d1187",
+              "parentSpanId": "cc3f85311fa7b0de",
+              "name": "step classify-risk",
+              "kind": 1,
+              "startTimeUnixNano": "1795385141616630266",
+              "endTimeUnixNano": "1795385141616789905",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "access-request"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "classify-risk"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "classify"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "405"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "22"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.007725
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 102.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 102.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "2c55c03d5f38d148",
+              "parentSpanId": "cc3f85311fa7b0de",
+              "name": "step decide-access",
+              "kind": 1,
+              "startTimeUnixNano": "1795385141705870139",
+              "endTimeUnixNano": "1795385141706010179",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "access-request"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "decide-access"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "reason"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "416"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "695"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.058365
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 995.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 995.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "c97fa03873114a1da06082125fa93533",
+              "spanId": "df477b5e489181fa",
+              "parentSpanId": "cc3f85311fa7b0de",
+              "name": "step emit-record",
+              "kind": 1,
+              "startTimeUnixNano": "1795385141792525232",
+              "endTimeUnixNano": "1795385141792702108",
+              "attributes": [
+                {
+                  "key": "agentledger.kind",
+                  "value": {
+                    "stringValue": "step"
+                  }
+                },
+                {
+                  "key": "agentledger.agent",
+                  "value": {
+                    "stringValue": "ops-agent"
+                  }
+                },
+                {
+                  "key": "agentledger.run_id",
+                  "value": {
+                    "stringValue": "baseline"
+                  }
+                },
+                {
+                  "key": "agentledger.task_id",
+                  "value": {
+                    "stringValue": "access-request"
+                  }
+                },
+                {
+                  "key": "agentledger.step",
+                  "value": {
+                    "stringValue": "emit-record"
+                  }
+                },
+                {
+                  "key": "agentledger.step_kind",
+                  "value": {
+                    "stringValue": "format"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "stub"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "frontier"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "354"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "96"
+                  }
+                },
+                {
+                  "key": "agentledger.cost_usd",
+                  "value": {
+                    "doubleValue": 0.01251
+                  }
+                },
+                {
+                  "key": "agentledger.simulated_latency_ms",
+                  "value": {
+                    "doubleValue": 156.0
+                  }
+                },
+                {
+                  "key": "agentledger.latency_ms",
+                  "value": {
+                    "doubleValue": 156.0
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

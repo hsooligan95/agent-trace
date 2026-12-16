@@ -119,6 +119,35 @@ this fails. Use the **published** copy of the witness log for this
 check — a copy handed to you alongside a rewritten anchor log proves
 nothing.
 
+Some witness logs also carry `rekor` records: anchors the operator
+published to Sigstore's public Rekor transparency log, which the
+operator does not control at all. Those you can check against the
+public log itself, trusting nothing the operator gave you except
+the entry UUID:
+
+```bash
+agenttrace witness --anchors <anchors.jsonl> --check-rekor
+```
+
+Expected: `Rekor OK` per record — the fetched entry binds to the
+same anchor payload and signature, and its RFC 6962 inclusion
+proof verifies against the live tree. (The checkpoint signature
+on the tree head is not verified; that gap is declared in
+ci/REKOR_WITNESS_SPEC.md.)
+
+Two more things worth asking for, both derivable from the record
+itself: the **decision-provenance graph** (`agenttrace
+provenance`) — which tool outputs fed which decision, which
+actions followed, and which policy digest was in force, with
+payload-named links kept distinct from ordering inference — and,
+when cost matters, the **cost seal** (`agenttrace cost verify`):
+per-customer totals re-derived from the record's first-class cost
+events, committed by a Merkle root, exact to the decimal. A
+**replay verdict** (`agenttrace replay-verdict`) goes one step
+further and re-derives each decision from its recorded inputs;
+ask whether the verdict itself was recorded in the record
+(`--record`), where the next anchor signs it.
+
 ## Cross-check with the independent Rust verifier
 
 A second implementation of the chain check exists as a standalone

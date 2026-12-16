@@ -106,6 +106,15 @@ consistently. The *witness log* is the counter:
 If the anchor log is later altered, its entries no longer hash to the
 witnessed digests, and `agenttrace witness --verify` says so.
 
+There is also a witness the operator does not control at all:
+`agenttrace witness --rekor` publishes an Ed25519 anchor to
+Sigstore's public Rekor transparency log, where independent
+monitors watch the log itself. The anchor's own signature is the
+submission (no private key is involved), the entry is public
+permanently, and `witness --check-rekor` verifies it back —
+payload binding plus the RFC 6962 inclusion proof — against the
+live log.
+
 ## Verification: three independent ways in
 
 Verification is recomputation, not trust. Three implementations check
@@ -177,6 +186,11 @@ Each layer catches the forgery the previous layer cannot.
 | Merkle root (in each anchor) | One specific event is in the signed record — checkable from the event, ~log₂(N) hashes, and the anchor alone. | Anything about any other event. That is the point: selective disclosure. |
 | RFC 3161 timestamp (on an anchor) | The anchor's signature existed at the stamped time, attested by an independent authority. | That the events happened at that time — only that the signature did. |
 | Attestations (coverage / policy / approval events) | The statement was made, by the record, at its position in the chain — including statements about what is *missing*. | That the statement is complete or wise. A coverage statement is only as good as the expectation it checks against. |
+| Rekor record (in the witness log) | The anchor was accepted into a public, independently monitored transparency log at the recorded index; its inclusion is re-checkable by anyone against the live log. | That the events are true — only that this anchor existed publicly then. Checkpoint (tree-head) signatures are not verified. |
+| Provenance graph | Which recorded events a decision is linked to, and on what basis — payload-named links are distinguished from ordering inference, and the policy in force is linked with its digest. | Causation the producer never recorded. Window edges are inference from ordering in one trace, labelled as such. |
+| Cost seal | The per-customer totals are exactly the sum of the cost events in the sealed prefix (Decimal-exact, committed by a Merkle root over those events). | That producers reported costs honestly or completely — the record's usual completeness bound. |
+| Replay verdict | Every re-derivable decision in the trace is the decision its recorded inputs produce, under the producer conventions in the record; divergences are named field by field. | That the producer's code is correct, or that its recorded inputs were true. Decisions with no recorded basis report UNVERIFIABLE, not VERIFIED. |
+| Erasure receipt | The named subject's per-subject key was destroyed at that point in the chain, so that subject's encrypted payloads are unrecoverable while the chain still verifies. | Erasure of plaintext-captured events, event metadata, keyring backups, or copies made before the erasure. The receipt counts only encrypted events. |
 
 ## Words used precisely
 

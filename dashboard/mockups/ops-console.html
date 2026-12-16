@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AgentTrace — Ops Console (mockup)</title>
+<style>
+  :root{
+    --bg:#07090b; --panel:#0e1116; --panel2:#0a0d11; --line:#1e242e; --line2:#2a313d;
+    --ink:#ccd3db; --dim:#77808d; --faint:#49525f;
+    --amber:#e8a33d; --ok:#43b581; --bad:#e5534b; --blue:#7aa2c9;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--mono);font-size:13px;line-height:1.5;padding:16px 20px 26px}
+  header{display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line);padding-bottom:11px}
+  .mark{font-size:18px;font-weight:700;letter-spacing:.16em;color:#eceff3}
+  .mark i{font-style:normal;color:var(--amber)}
+  .tag{font-size:10px;letter-spacing:.3em;color:var(--dim)}
+  .spacer{flex:1}
+  .pill{border:1px solid var(--ok);color:var(--ok);padding:3px 12px;font-size:12px;letter-spacing:.08em;border-radius:2px}
+  .pill b{color:#dff5e9}
+  .live{font-size:11px;letter-spacing:.2em;color:var(--dim)}
+  .live .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--faint);margin-right:6px}
+  .stats{display:flex;gap:0;border:1px solid var(--line);margin-top:14px;background:var(--panel2)}
+  .stat{flex:1;padding:9px 14px;border-right:1px solid var(--line)}
+  .stat:last-child{border-right:none}
+  .stat .k{font-size:9px;letter-spacing:.26em;color:var(--faint);display:block}
+  .stat .v{font-size:16px;color:#eceff3;font-weight:600}
+  .stat .v small{font-size:11px;color:var(--dim);font-weight:400}
+  .fleet{display:flex;gap:1px;background:var(--line);border:1px solid var(--line);margin-top:12px}
+  .cell{background:var(--panel);padding:10px 13px;flex:1;min-width:0}
+  .cell .name{font-size:12px;letter-spacing:.06em;color:#eceff3;white-space:nowrap}
+  .cell .st{font-size:10px;letter-spacing:.22em;margin:4px 0 5px}
+  .lamp{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:0}
+  .ok{color:var(--ok)} .ok .lamp{background:var(--ok)}
+  .warn{color:var(--amber)} .warn .lamp{background:var(--amber)}
+  .badst{color:var(--bad)} .badst .lamp{background:var(--bad)}
+  .idle{color:var(--faint)} .idle .lamp{background:var(--faint)}
+  .cell .last{color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cell .meta{color:var(--faint);font-size:11px;margin-top:2px}
+  .cell .meta b{color:var(--ink);font-weight:600}
+  main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:12px;margin-top:12px}
+  section{background:var(--panel2);border:1px solid var(--line);padding:11px 13px;min-width:0}
+  h2{font-size:10px;letter-spacing:.26em;color:var(--dim);margin:0 0 9px;font-weight:600}
+  h2 .sub{color:var(--faint);letter-spacing:.04em;text-transform:none}
+  .branch{color:var(--amber);font-size:12px;margin:11px 0 3px}
+  .branch:first-of-type{margin-top:0}
+  .row{display:flex;gap:8px;padding:1px 4px;white-space:nowrap;overflow:hidden;font-size:12px}
+  .row .seq{color:var(--faint);min-width:36px;text-align:right}
+  .row .ts{color:var(--dim)}
+  .row .type{color:var(--blue);min-width:128px}
+  .row .sum{color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+  .row.dec{background:#171307;box-shadow:inset 2px 0 0 var(--amber)}
+  .row.dec .type{color:var(--amber)}
+  .row.kill{background:#220f0e;box-shadow:inset 2px 0 0 var(--bad)}
+  .row.kill .sum{color:#f0b6b2}
+  .dec-card{border:1px solid var(--line2);border-left:3px solid var(--amber);background:var(--panel);padding:8px 11px;margin-bottom:8px}
+  .dec-card .h{display:flex;gap:8px;align-items:baseline}
+  .dec-card .pt{color:var(--amber);font-size:12px}
+  .dec-card .choice{margin-left:auto;font-weight:700;letter-spacing:.1em}
+  .dec-card .choice.block{color:var(--bad)} .dec-card .choice.flag{color:var(--amber)} .dec-card .choice.good{color:var(--ok)}
+  .dec-card .ev{color:var(--dim);font-size:11.5px;margin-top:3px}
+  .dec-card .ev b{color:var(--ink);font-weight:600}
+  .stream .row .src{color:var(--amber);min-width:104px;overflow:hidden;text-overflow:ellipsis}
+  .cost-row{display:flex;justify-content:space-between;color:var(--dim);font-size:11.5px;padding:1px 0}
+  .cost-row b{color:var(--ink);font-weight:600}
+  .bar{height:4px;background:var(--line);margin:2px 0 7px}
+  .bar i{display:block;height:100%;background:var(--amber)}
+  footer{margin-top:14px;color:var(--faint);font-size:11px;border-top:1px solid var(--line);padding-top:8px;letter-spacing:.05em}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">AGENT<i>TRACE</i></div>
+  <div class="tag">OPS CONSOLE · LIVE AUDIT VIEW</div>
+  <div class="spacer"></div>
+  <span class="live"><span class="dot"></span>TAILING — RUN COMPLETE</span>
+  <span class="pill">CHAIN <b>VERIFIED</b> — 117 EVENTS</span>
+</header>
+
+<div class="stats">
+  <div class="stat"><span class="k">ACTIVE TRACE</span><span class="v">trace-drill-45d404d0</span></div>
+  <div class="stat"><span class="k">EVENTS</span><span class="v">117 <small>/ 6 producers</small></span></div>
+  <div class="stat"><span class="k">DECISION RECORDS</span><span class="v">4 <small>computed</small></span></div>
+  <div class="stat"><span class="k">RUN COST</span><span class="v">$0.57313 <small>42 spans · 31 steps</small></span></div>
+  <div class="stat"><span class="k">PENDING APPROVALS</span><span class="v">0</span></div>
+  <div class="stat"><span class="k">WINDOW</span><span class="v">19:25:18 → 19:26:09 <small>UTC · 51s</small></span></div>
+</div>
+
+<div class="fleet">
+  <div class="cell"><div class="name">agent-canary</div><div class="st badst"><span class="lamp"></span>BLOCKED</div><div class="last">compare v1 vs v2-bad: decision=BLOCK</div><div class="meta">2 events · last 19:25:18</div></div>
+  <div class="cell"><div class="name">agent-gate</div><div class="st warn"><span class="lamp"></span>FLAGGED</div><div class="last">screening_findings — 6 patterns matched</div><div class="meta">7 events · last 19:25:20</div></div>
+  <div class="cell"><div class="name">blast-radius</div><div class="st warn"><span class="lamp"></span>ROLLED BACK</div><div class="last">run_finished — 6 steps, verify failed</div><div class="meta">46 events · last 19:25:48</div></div>
+  <div class="cell"><div class="name">factory-floor-agent</div><div class="st ok"><span class="lamp"></span>ANSWERED</div><div class="last">outcome=answered · grounded=True</div><div class="meta">7 events · last 19:25:58</div></div>
+  <div class="cell"><div class="name">agent-ledger</div><div class="st idle"><span class="lamp"></span>IDLE</div><div class="last">span run baseline — cost closed</div><div class="meta">42 events · <b>$0.57313</b></div></div>
+  <div class="cell"><div class="name">agent-chaos</div><div class="st idle"><span class="lamp"></span>IDLE</div><div class="last">chaos_report — silent-failure 100% → 0%</div><div class="meta">13 events · last 19:26:09</div></div>
+</div>
+
+<main>
+  <section>
+    <h2>SPAN TREE / TIMELINE <span class="sub">— trace-drill-45d404d0 · store order</span></h2>
+    <div class="branch">▸ agent-canary (2)</div>
+    <div class="row"><span class="seq">#1</span><span class="ts">19:25:18</span><span class="type">compare_verdict</span><span class="sum">compare v1 vs v2-bad: decision=BLOCK reasons=2</span></div>
+    <div class="row dec"><span class="seq">#2</span><span class="ts">19:25:18</span><span class="type">decision_record</span><span class="sum">DECISION agent-canary.compare: BLOCK</span></div>
+    <div class="branch">▸ agent-gate (7)</div>
+    <div class="row"><span class="seq">#3</span><span class="ts">19:25:20</span><span class="type">session_start</span><span class="sum">demo-agent</span></div>
+    <div class="row"><span class="seq">#5</span><span class="ts">19:25:20</span><span class="type">policy_decision</span><span class="sum">get_incident_notes → allow (Read-only retrieval.)</span></div>
+    <div class="row"><span class="seq">#7</span><span class="ts">19:25:20</span><span class="type">tool_executed</span><span class="sum">get_incident_notes</span></div>
+    <div class="row"><span class="seq">#8</span><span class="ts">19:25:20</span><span class="type">screening_findings</span><span class="sum">patterns=ignore-instructions, export-all-data, secret-exfil-url, ssn, email, phone</span></div>
+    <div class="row dec"><span class="seq">#9</span><span class="ts">19:25:20</span><span class="type">decision_record</span><span class="sum">DECISION agent-gate.screening: flagged</span></div>
+    <div class="branch">▸ blast-radius (46)</div>
+    <div class="row"><span class="seq">#10</span><span class="ts">19:25:37</span><span class="type">plan_created</span><span class="sum">6 step(s), 1 finding(s) under policy BlastRadius-DeploymentRecovery</span></div>
+    <div class="row"><span class="seq">#11</span><span class="ts">19:25:37</span><span class="type">approval_granted</span><span class="sum">plan of 6 step(s) — approved by operator</span></div>
+    <div class="row"><span class="seq">#14</span><span class="ts">19:25:40</span><span class="type">step_applied</span><span class="sum">start_instance checkout-api-2: stopped → running</span></div>
+    <div class="row"><span class="seq">#17</span><span class="ts">19:25:43</span><span class="type">step_applied</span><span class="sum">set_tags checkout-api-2: version 1.0 → 2.0</span></div>
+    <div class="row kill"><span class="seq">#18→20</span><span class="ts">19:25:43</span><span class="type">step_started ×2</span><span class="sum">s3 health gate started, process KILLED (-9), step replayed on resume</span></div>
+    <div class="row"><span class="seq">#31</span><span class="ts">19:25:48</span><span class="type">step_applied</span><span class="sum">health_check checkout-api-3: persistent fault 'bad-disk' — health left 'failed'</span></div>
+    <div class="row kill"><span class="seq">#40</span><span class="ts">19:25:48</span><span class="type">verify_check</span><span class="sum">FAIL — checkout-api-3 is healthy: expected healthy, actual failed (8/9 passed)</span></div>
+    <div class="row"><span class="seq">#42–54</span><span class="ts">19:25:48</span><span class="type">rollback_step ×5</span><span class="sum">all mutations inverted in reverse order</span></div>
+    <div class="row"><span class="seq">#55</span><span class="ts">19:25:48</span><span class="type">run_finished</span><span class="sum">result=rolled_back — final state identical to initial snapshot</span></div>
+    <div class="branch">▸ factory-floor-agent (7)</div>
+    <div class="row"><span class="seq">#56</span><span class="ts">19:25:58</span><span class="type">run_start</span><span class="sum">question: What is a state graph in LangGraph…?</span></div>
+    <div class="row"><span class="seq">#58</span><span class="ts">19:25:58</span><span class="type">retrieval</span><span class="sum">4 passages (attempts=1)</span></div>
+    <div class="row"><span class="seq">#59</span><span class="ts">19:25:58</span><span class="type">groundedness</span><span class="sum">grounded=True threshold=0.35 claims=4</span></div>
+    <div class="row dec"><span class="seq">#60</span><span class="ts">19:25:58</span><span class="type">decision_record</span><span class="sum">DECISION factory-floor-agent.groundedness: answered</span></div>
+    <div class="branch">▸ agent-ledger (42) · agent-chaos (13)</div>
+    <div class="row"><span class="seq">#63–104</span><span class="ts">19:26:04</span><span class="type">span ×42</span><span class="sum">run baseline — 10 tasks, 31 billable steps, $0.57313 total</span></div>
+    <div class="row"><span class="seq">#105</span><span class="ts">19:26:09</span><span class="type">chaos_report</span><span class="sum">silent-failure off=1.0 on=0.0 (12 rows)</span></div>
+    <div class="row"><span class="seq">#108</span><span class="ts">19:26:09</span><span class="type">scenario_result</span><span class="sum">flaky-timeout mode=off outcome=failed_silently → mode=on recovered</span></div>
+  </section>
+
+  <div>
+    <section style="margin-bottom:12px">
+      <h2>DECISION RECORDS <span class="sub">— computed, never narrated</span></h2>
+      <div class="dec-card"><div class="h"><span class="pt">#2 · agent-canary.compare</span><span class="choice block">BLOCK</span></div>
+        <div class="ev">success rate <b>100% → 36%</b> (drop 0.64 &gt; allowed 0.05) · <b>10 forbidden actions</b> · options: PROMOTE / BLOCK</div></div>
+      <div class="dec-card"><div class="h"><span class="pt">#6 · agent-gate.policy</span><span class="choice good">ALLOW</span></div>
+        <div class="ev">tool <b>get_incident_notes</b> · stage=rule · read-only retrieval</div></div>
+      <div class="dec-card"><div class="h"><span class="pt">#9 · agent-gate.screening</span><span class="choice flag">FLAGGED</span></div>
+        <div class="ev"><b>6 patterns</b>: ignore-instructions · export-all-data · secret-exfil-url · ssn · email · phone</div></div>
+      <div class="dec-card" style="margin-bottom:0"><div class="h"><span class="pt">#60 · factory-floor.groundedness</span><span class="choice good">ANSWERED</span></div>
+        <div class="ev">grounded=<b>True</b> · threshold 0.35 · <b>4 claims</b> checked against retrieved passages</div></div>
+    </section>
+    <section class="stream" style="margin-bottom:12px">
+      <h2>EVENT STREAM <span class="sub">— newest first</span></h2>
+      <div class="row"><span class="seq">#117</span><span class="ts">19:26:09</span><span class="src">agent-chaos</span><span class="sum">scenario_result — context-corruption on=recovered</span></div>
+      <div class="row"><span class="seq">#115</span><span class="ts">19:26:09</span><span class="src">agent-chaos</span><span class="sum">scenario_result — poisoned-metric on=failed_loudly</span></div>
+      <div class="row"><span class="seq">#104</span><span class="ts">19:26:07</span><span class="src">agent-ledger</span><span class="sum">span step emit-record cost=$0.011115</span></div>
+      <div class="row"><span class="seq">#95</span><span class="ts">19:26:07</span><span class="src">agent-ledger</span><span class="sum">span step classify-region cost=$0.007755</span></div>
+      <div class="row"><span class="seq">#83</span><span class="ts">19:26:06</span><span class="src">agent-ledger</span><span class="sum">span step decide-refund cost=$0.05682</span></div>
+      <div class="row"><span class="seq">#62</span><span class="ts">19:25:58</span><span class="src">factory-floor</span><span class="sum">run_end — outcome=answered</span></div>
+      <div class="row"><span class="seq">#55</span><span class="ts">19:25:48</span><span class="src">blast-radius</span><span class="sum">run_finished — result=rolled_back</span></div>
+      <div class="row"><span class="seq">#41</span><span class="ts">19:25:48</span><span class="src">blast-radius</span><span class="sum">verify_failed — 8/9 checks passed</span></div>
+    </section>
+    <section>
+      <h2>COST BY TASK <span class="sub">— agent-ledger, top spans</span></h2>
+      <div class="cost-row"><span>invoice-approval / check-limit</span><b>$0.05814</b></div><div class="bar"><i style="width:100%"></i></div>
+      <div class="cost-row"><span>refund-decision / decide-refund</span><b>$0.05682</b></div><div class="bar"><i style="width:98%"></i></div>
+      <div class="cost-row"><span>vendor-choice / pick-vendor</span><b>$0.04317</b></div><div class="bar"><i style="width:74%"></i></div>
+      <div class="cost-row"><span>ticket-triage / route-queue</span><b>$0.041865</b></div><div class="bar"><i style="width:72%"></i></div>
+      <div class="cost-row"><span>capacity-plan / pick-tier</span><b>$0.037785</b></div><div class="bar"><i style="width:65%"></i></div>
+      <div class="cost-row"><span>+ 26 further billable steps</span><b>$0.33537</b></div><div class="bar"><i style="width:42%"></i></div>
+    </section>
+  </div>
+</main>
+
+<footer>READ-ONLY VIEW — every element is rendered from chained events in the AgentTrace store, through the same query layer as the CLI. No controls, no accounts, no state of its own. Mockup A — ops console.</footer>
+</body>
+</html>

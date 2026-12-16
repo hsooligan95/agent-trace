@@ -112,3 +112,15 @@ def test_tsa_failure_is_recorded_not_fatal(monkeypatch, tmp_path):
     assert anchor.verify_anchor_log(a, KEY).ok
     state, _ = tsa.verify_timestamp(entry)
     assert state == "error"
+
+
+def test_parse_reply_text_fractional_seconds_freetsa_format():
+    # Regression: real FreeTSA replies stamp fractional seconds
+    # ("Dec 16 03:06:54.83 2026 GMT"); the stored time must be
+    # ISO 8601, not the raw openssl string.
+    from agenttrace import tsa
+    info = tsa._parse_reply_text(
+        "Status: Granted.\nTime stamp: Dec 16 03:06:54.83 2026 GMT\n")
+    assert info["time"] == "2026-12-16T03:06:54.830000+00:00"
+    whole = tsa._parse_reply_text("Time stamp: Dec 16 03:06:54 2026 GMT\n")
+    assert whole["time"] == "2026-12-16T03:06:54+00:00"

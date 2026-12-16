@@ -87,7 +87,7 @@ From a checkout, for development:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 205 tests (with cargo on PATH, the Rust agreement test runs too)
+.venv/bin/python -m pytest        # 279 tests (with cargo on PATH, the Rust agreement test runs too)
 
 # store operations over the bundled producer samples:
 .venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \
@@ -137,7 +137,7 @@ The drill additionally needs blast-radius's dependencies (it drives the real bla
 | **Scope** | One framework's agents, instrumented with that vendor's SDK | Cross-framework by construction: one trace ID propagated at runtime across 6 heterogeneous producers (Python + TypeScript, LangGraph + hand-rolled), joined by the producers' own declaration — never reconstructed after the fact |
 | **Cost data** | Built-in token/cost views | Via agent-ledger spans joined into the same trace by the producer's external-ID stamp — the drill's cost line is real ledger accounting for that run |
 
-**Honest limits:** AgentTrace is not the only tamper-evident agent record, and it never claims to be "first" or "only" — AEVS (Fetch.ai) sells signed receipts for tool calls, OpenBox advertises verifiable audit evidence, and Tracekit is a 2026 open-source tamper-evident intent–reasoning–action auditor. The defensible claim is the specific combination, working in one place: hash chain + signed externally-anchored heads + fenced decision records + redaction at capture + an evidence set (store, anchor log, witness log) an assessor verifies independently from the same record, plus what the audit axis usually lacks entirely: a generated evidence pack (including a self-verifying HTML edition that re-checks the record in the assessor's own browser), single-event Merkle proofs that disclose one event and no others, RFC 3161 trusted timestamps on anchors, and coverage/policy/approval attestations recorded in the record itself — all re-proven by a cross-producer drill nightly in CI. No single competitor above ships that whole stack as one runnable system.
+**Honest limits:** AgentTrace is not the only tamper-evident agent record, and it never claims to be "first" or "only" — AEVS (Fetch.ai) sells signed receipts for tool calls, OpenBox advertises verifiable audit evidence, and Tracekit is a 2026 open-source tamper-evident intent–reasoning–action auditor. The defensible claim is the specific combination, working in one place: hash chain + signed externally-anchored heads + fenced decision records + redaction at capture + an evidence set (store, anchor log, witness log) an assessor verifies independently from the same record, plus what the audit axis usually lacks entirely: a generated evidence pack (including a self-verifying HTML edition that re-checks the record in the assessor's own browser), single-event Merkle proofs that disclose one event and no others, RFC 3161 trusted timestamps on anchors, coverage/policy/approval attestations recorded in the record itself, an exportable decision-provenance graph (tool output → decision → action, policy in force linked in), anchors published to the public Rekor transparency log, first-class cost records with per-customer sealed totals for chargeback, crypto-shredded GDPR erasure that keeps the chain verifiable, and replay verdicts that re-derive each decision from its recorded inputs — all re-proven by a cross-producer drill nightly in CI. No single competitor above ships that whole stack as one runnable system.
 
 **Signing status:** that gap closed on 2026-12-06. `AGENTTRACE_SIGNING_KEY` was set as a repository secret and the workflow updated, and the run that night (run #16, 2026-12-07T00:56Z) landed with `anchored: true` — trace `trace-drill-567aa999`, 117 events, key_id `5c465163df895e4b`, first entry in `ci/chain-anchors.jsonl`, and the anchor signature verifies independently against the key. Runs through 2026-12-04 remain honestly recorded as unsigned in their status files.
 
@@ -235,6 +235,7 @@ A hash chain alone proves *internal consistency*, not provenance: anyone who can
 - **Multi-trace stores anchor too.** The drill store holds one trace, but operational stores hold many (the swarm pilot store: one trace per unit of work). Version 2 anchor entries sign the store's full sorted trace-ID list with its head, and version 1 and 2 entries chain in the same log — so a real multi-trace history gets the same provenance as the drill's. See `ci/MULTITRACE_ANCHOR_SPEC.md`.
 - **Public-key anchors (version 3).** HMAC verification needs the shared secret — the same secret that could forge. Version 3 entries sign with Ed25519 (`agenttrace anchor --alg ed25519`, automatic once `agenttrace setup` has created the keypair): the public key travels in the entry, its sha256 fingerprint is the `key_id` an assessor pins out-of-band, and anyone can verify with no secret anywhere. Logs mix v1/v2/v3 freely. The `cryptography` package is an optional extra (`pip install "agenttrace[signing]"`); the HMAC path stays stdlib-only. See `ci/ASYMMETRIC_ANCHOR_SPEC.md`.
 - **A public witness log.** `agenttrace witness` appends the latest anchor's digest to a second, hash-chained log (`agenttrace/witness.py`) built to be *published* — a public repo, a web page. If the private anchor log is ever rewritten, its entries stop matching the witnessed digests. `agenttrace witness --verify` cross-checks the two logs.
+- **A witness the operator doesn't control at all.** `agenttrace witness --rekor` publishes the latest Ed25519 anchor to Sigstore's public Rekor transparency log (the anchor's own signature is the submission — no private key needed), and `--check-rekor` re-fetches the entry and verifies its RFC 6962 inclusion proof. The production swarm anchor (1,956 events) has been in the public log since 2026-12-15 (log index 4430772253) and its inclusion proof verifies against the live tree.
 - **Anchored verification fails, it doesn't flag.** `agenttrace verify --store <store> --anchors ci/chain-anchors.jsonl` (with the key in the environment) fails on a broken chain, on a forged inserted event, on a full-history rewrite, and on a tampered anchor log — while an untampered anchored history still verifies clean, and plain `verify` (chain only) behaves exactly as before for existing histories. In the nightly run, if the anchor log itself fails verification, no new head is anchored, a failure record is appended to the log, and the run goes red with the failing detail and the last good anchor.
 
 ## The live dashboard
@@ -315,6 +316,26 @@ agenttrace/
                 all generated from a verification run
   attest.py     coverage statements, policy snapshots/changes, and
                 human approval receipts, recorded as chained events
+  provenance.py the decision-provenance graph: tool output ->
+                decision -> action, with the policy in force linked
+                in; explicit links (call IDs, span parenting) are
+                kept distinct from window inference, and labelled so
+  rekor.py      publishing anchors to the public Sigstore Rekor
+                transparency log, and verifying them back (RFC 6962
+                inclusion proofs) — a witness nobody here controls
+  costing.py    first-class cost records (Decimal-exact amounts)
+                with per-customer sealed totals: a seal event
+                commits the totals + a Merkle root over the cost
+                events, and verification re-derives them
+  erasure.py    crypto-shredded erasure: per-subject AES-256-GCM
+                payload encryption at capture; erasure destroys the
+                subject's key, keeps the chain verifiable, and
+                records a signed-at-next-anchor receipt (spec +
+                adversarial review: ci/ERASURE_SPEC.md)
+  verdict.py    deterministic replay verdicts: re-derive every
+                decision in a trace from its recorded inputs and
+                name any divergence (VERIFIED / DIVERGED /
+                UNVERIFIABLE are all first-class outcomes)
   ingest.py     one ingestor per producer (canary, gate, blast-radius,
                 ledger OTLP, factory-floor, chaos)
   decisions.py  decision-record extractors (computed decision points only)
@@ -338,7 +359,8 @@ agenttrace/
   cli.py        setup / integrate / demo / dashboard / ingest /
                 verify / anchor / witness / query / render /
                 replay / diff / evidence / bundle / prove /
-                coverage / policy / approve
+                coverage / policy / approve / provenance / cost /
+                erase / replay-verdict
                 (bare `agenttrace` = home screen)
 rust/agenttrace-verify/  standalone Rust chain verifier (accent; the
                 Python verifier remains primary — verified to agree

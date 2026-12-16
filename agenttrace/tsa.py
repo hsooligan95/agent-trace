@@ -91,14 +91,31 @@ def _parse_reply_text(text: str) -> dict:
         line = line.strip()
         if line.startswith("Time stamp:"):
             raw = " ".join(line.split(":", 1)[1].split())
-            try:
-                dt = datetime.strptime(raw, "%b %d %H:%M:%S %Y %Z")
-                out["time"] = dt.replace(tzinfo=timezone.utc).isoformat()
-            except ValueError:
-                out["time"] = raw
+            out["time"] = _parse_stamp_time(raw)
         elif line.startswith("Status:"):
             out["status"] = line.split(":", 1)[1].strip()
     return out
+
+
+def _parse_stamp_time(raw: str) -> str:
+    """Parse openssl's `Time stamp:` value into ISO 8601.
+
+    Real FreeTSA replies carry fractional seconds
+    ("Dec 16 03:06:54.83 2026 GMT"), which a bare
+    "%b %d %H:%M:%S %Y %Z" strptime cannot parse — the raw string
+    used to be stored instead of ISO. Try the known layouts
+    (fraction/no-fraction, year before/after the zone); fall back
+    to the raw string only when none matches, so a novel layout is
+    visible rather than silently normalised wrong.
+    """
+    for fmt in ("%b %d %H:%M:%S.%f %Y %Z", "%b %d %H:%M:%S %Y %Z",
+                "%b %d %H:%M:%S.%f %Z %Y", "%b %d %H:%M:%S %Z %Y"):
+        try:
+            dt = datetime.strptime(raw, fmt)
+            return dt.replace(tzinfo=timezone.utc).isoformat()
+        except ValueError:
+            continue
+    return raw
 
 
 def parse_response(resp_bytes: bytes, workdir: Path) -> dict:

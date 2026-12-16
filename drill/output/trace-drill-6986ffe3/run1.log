@@ -1,0 +1,14 @@
+run trace-drill-6986ffe3: planning failed-deployment ...
+
+=== APPROVAL REQUEST — run trace-drill-6986ffe3 (failed-deployment) ===
+Plan (dry-run — nothing has mutated yet):
+  1. [start_instance] Start instance checkout-api-2 (i-164652ab88262ecbf)
+  2. [set_tags] Set version tag on checkout-api-2 (i-164652ab88262ecbf) to 2.0
+  3. [health_check] Health gate for checkout-api-2 (i-164652ab88262ecbf): clear health to 'healthy' only if no persistent fault is present
+  4. [stop_instance] Stop unhealthy instance checkout-api-3 (i-9001f54f638c665bd) for restart
+  5. [start_instance] Start instance checkout-api-3 (i-9001f54f638c665bd)
+  6. [health_check] Health gate for checkout-api-3 (i-9001f54f638c665bd): clear health to 'healthy' only if no persistent fault is present
+Findings (inspected, deliberately untouched):
+  - instance checkout-api-1 (i-3df1f2fbfb6a923c4): already at target state — left alone
+
+Approve this plan? [y/N] 
