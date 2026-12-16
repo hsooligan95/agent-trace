@@ -1,7 +1,8 @@
 """AgentTrace CLI: setup / integrate / demo / dashboard / ingest / verify / anchor /
 witness / query / render / replay / diff / evidence / bundle / prove /
 coverage / policy / approve / provenance / cost / erase /
-replay-verdict. Run with no command for a plain-language home screen.
+replay-verdict / questionnaire / retention / redact-report. Run with
+no command for a plain-language home screen.
 
 Exit codes: 0 = success (for verify: chain intact); 1 = verification
 failed (broken at the reported seq); 2 = usage or schema error --
@@ -38,7 +39,8 @@ INGESTORS = {
 COMMANDS = ("setup", "integrate", "demo", "dashboard", "verify", "anchor",
             "witness", "ingest", "query", "render", "replay", "diff",
             "evidence", "bundle", "prove", "coverage", "policy",
-            "approve", "provenance", "cost", "erase", "replay-verdict")
+            "approve", "provenance", "cost", "erase", "replay-verdict",
+            "questionnaire", "retention", "redact-report")
 
 
 class FriendlyParser(argparse.ArgumentParser):
@@ -183,6 +185,18 @@ def cmd_evidence(args) -> int:
     if not args.witness:
         args.witness = _witness_default(args.anchors)
     report = evidence_mod.gather(args.store, args.anchors, args.witness)
+    if getattr(args, "format", "md") == "pdf":
+        from . import pdf as pdf_mod
+        data = pdf_mod.render_pdf(report)
+        if args.out:
+            Path(args.out).write_bytes(data)
+            print(f"evidence pack (PDF) written to {args.out}")
+        else:
+            sys.stdout.buffer.write(data)
+        ok = evidence_mod.verified(report)
+        print(f"verdict: {'VERIFIED' if ok else 'NOT VERIFIED'} "
+              f"({report['event_count']} events)", file=sys.stderr)
+        return 0 if ok else 1
     if getattr(args, "format", "md") == "html":
         from . import anchor as anchor_mod
         from . import witness as witness_mod
@@ -371,6 +385,91 @@ def cmd_bundle(args) -> int:
     return 0 if ok else 1
 
 
+def cmd_questionnaire(args) -> int:
+    import json as _json
+    from . import questionnaire as questionnaire_mod
+    if not args.witness:
+        args.witness = _witness_default(args.anchors)
+    q = questionnaire_mod.build_questionnaire(args.store, args.anchors,
+                                              args.witness)
+    if getattr(args, "format", "md") == "json":
+        text = _json.dumps(q, indent=2) + "\n"
+    else:
+        text = questionnaire_mod.render_markdown(q)
+    if args.out:
+        Path(args.out).write_text(text)
+        print(f"questionnaire written to {args.out}")
+    else:
+        print(text, end="")
+    s = q["summary"]
+    print(f"questionnaire: {s['answered']} of {s['total']} questions "
+          f"answered from the record, {s['not_evidenced']} NOT "
+          f"EVIDENCED (chain {'OK' if q['chain_ok'] else 'BROKEN'})",
+          file=sys.stderr)
+    return 0 if q["chain_ok"] else 1
+
+
+def cmd_redact_report(args) -> int:
+    from . import redact as redact_mod
+    report = redact_mod.redaction_report(args.store)
+    text = redact_mod.render_redaction_report(report)
+    if args.out:
+        Path(args.out).write_text(text)
+        print(f"redaction verification report written to {args.out}")
+    else:
+        print(text, end="")
+    print(f"redaction report: {report['verdict']} "
+          f"({report['events_with_redaction']} redacted event(s), "
+          f"{len(report['findings'])} finding(s), chain "
+          f"{'OK' if report['chain_ok'] else 'BROKEN'})",
+          file=sys.stderr)
+    return 0 if report["verdict"] in ("VERIFIED",
+                                      "NO REDACTIONS RECORDED") else 1
+
+
+def cmd_retention(args) -> int:
+    from . import retention as retention_mod
+    if args.action == "show":
+        r = retention_mod.get_retention(args.store, args.anchors)
+        if not r["configured"]:
+            print("retention: not configured in this record — no "
+                  "policy event sets retention_days (the evidence "
+                  "pack states the declared default; set one with "
+                  "`agenttrace retention set --days N`)")
+            if r.get("legal_hold"):
+                print(f"legal hold: ON (policy event at seq "
+                      f"{r['legal_hold_seq']})")
+            return 0
+        print(f"retention: {r['retention_days']} days "
+              f"(policy event at seq {r['source_seq']}"
+              f"{', covered by an anchor' if r['anchored'] else ''})")
+        print(f"legal hold: {'ON' if r['legal_hold'] else 'off'}")
+        if r["retention_days"] < retention_mod.EU_FLOOR_DAYS:
+            print(f"note: below the EU AI Act Art. 19 floor of "
+                  f"~6 months ({retention_mod.EU_FLOOR_DAYS} days) "
+                  f"for high-risk-system logs")
+        else:
+            print(f"note: at or above the EU AI Act Art. 19 floor "
+                  f"of ~6 months ({retention_mod.EU_FLOOR_DAYS} days)")
+        return 0
+    # set
+    if args.days is None:
+        print("retention set needs --days N", file=sys.stderr)
+        return 2
+    try:
+        result = retention_mod.set_retention(args.store, args.days,
+                                             args.anchors)
+    except ValueError as exc:
+        print(f"cannot set retention: {exc}", file=sys.stderr)
+        return 2
+    for warning in result["warnings"]:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    ev = result["event"]
+    print(f"retention recorded at seq {ev['seq']}: "
+          f"{args.days} days (signed at the next anchor)")
+    return 0
+
+
 def _hmac_key_or_none(anchor_mod):
     try:
         return anchor_mod.key_from_env()
@@ -434,12 +533,18 @@ def cmd_witness(args) -> int:
                 return 2
             all_ok = True
             for record in records:
-                ok, detail = rekor_mod.verify_rekor_record(
+                detailed = rekor_mod.verify_rekor_record_detailed(
                     record, args.anchors,
                     base_url=args.rekor_url or rekor_mod.DEFAULT_URL)
+                ok, detail = detailed["ok"], detailed["detail"]
                 print(f"Rekor {'OK' if ok else 'FAILED'} — "
                       f"{record['event_count']} events, "
                       f"uuid {record['rekor_uuid'][:16]}...: {detail}")
+                if detailed.get("checkpoint_ok"):
+                    print(f"  checkpoint: {detailed['checkpoint_detail']}")
+                elif detailed.get("checkpoint_detail"):
+                    print(f"  checkpoint: NOT VERIFIED — "
+                          f"{detailed['checkpoint_detail']}")
                 all_ok = all_ok and ok
             return 0 if all_ok else 1
         if getattr(args, "rekor", False):
@@ -538,6 +643,28 @@ def cmd_cost(args) -> int:
 
 def cmd_erase(args) -> int:
     from . import erasure as erasure_mod
+    if args.action == "report":
+        if not args.store:
+            print("erase report needs a store (--store or a saved "
+                  "one)", file=sys.stderr)
+            return 2
+        report = erasure_mod.erasure_report(args.store, args.keyring)
+        text = erasure_mod.render_erasure_report(report)
+        if args.out:
+            Path(args.out).write_text(text)
+            print(f"erasure verification report written to {args.out}")
+        else:
+            print(text, end="")
+        print(f"erasure report: {report['verdict']} "
+              f"({report['receipt_count']} receipt(s), chain "
+              f"{'OK' if report['chain_ok'] else 'BROKEN'})",
+              file=sys.stderr)
+        return 0 if report["verdict"] in ("VERIFIED",
+                                          "NO ERASURES RECORDED") else 1
+    if not args.keyring or not args.subject:
+        print(f"erase {args.action} needs --keyring and --subject",
+              file=sys.stderr)
+        return 2
     if args.action == "keygen":
         try:
             fp = erasure_mod.add_subject_key(args.keyring, args.subject)
@@ -800,18 +927,23 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("erase", help="crypto-shredded erasure: "
                                      "per-subject encryption keys, "
                                      "destroyed on erasure (GDPR) "
-                                     "while the chain stays verifiable")
-    p.add_argument("action", choices=("keygen", "shred"))
-    p.add_argument("--store", help="store JSONL (shred; default: the path saved by `agenttrace setup`)")
-    p.add_argument("--keyring", required=True,
+                                     "while the chain stays verifiable; "
+                                     "`report` re-verifies past erasures")
+    p.add_argument("action", choices=("keygen", "shred", "report"))
+    p.add_argument("--store", help="store JSONL (shred/report; default: the path saved by `agenttrace setup`)")
+    p.add_argument("--keyring",
                    help="the operator-held keyring file (outside the "
-                        "record, mode 600)")
-    p.add_argument("--subject", required=True,
+                        "record, mode 600; required for keygen/shred, "
+                        "optional for report — without it the report "
+                        "cannot confirm the destroyed key is absent)")
+    p.add_argument("--subject",
                    help="the subject identifier (only its one-way "
-                        "reference ever enters the record)")
+                        "reference ever enters the record; keygen/shred)")
     p.add_argument("--confirm", action="store_true",
                    help="required for shred: destruction is "
                         "irreversible")
+    p.add_argument("--out", help="report: write the verification "
+                                 "report here (default: stdout)")
     p.set_defaults(func=cmd_erase)
 
     p = sub.add_parser("replay-verdict", help="re-derive every "
@@ -840,10 +972,13 @@ def main(argv: list[str] | None = None) -> int:
                                      "(default: the path saved by setup)")
     p.add_argument("--witness", help="witness log to cross-check "
                                      "(default: found beside the anchors)")
-    p.add_argument("--format", choices=("md", "html"), default="md",
+    p.add_argument("--format", choices=("md", "html", "pdf"),
+                   default="md",
                    help="md: the assessor document. html: one "
                         "self-contained file that re-verifies the "
-                        "record in the reader's own browser")
+                        "record in the reader's own browser. pdf: a "
+                        "printable pack ending in an auditor signature "
+                        "block (write it with --out)")
     p.add_argument("--out", help="write the pack here (default: stdout)")
     p.set_defaults(func=cmd_evidence)
 
@@ -855,6 +990,45 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--witness", help="witness log (default: found beside the anchors)")
     p.add_argument("--out", required=True, help="bundle .zip to write")
     p.set_defaults(func=cmd_bundle)
+
+    p = sub.add_parser("questionnaire", help="answer a CAIQ/SIG-style "
+                                            "security questionnaire FROM "
+                                            "the record: every answer is "
+                                            "derived from the record's "
+                                            "live verified state, or "
+                                            "marked NOT EVIDENCED")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors", help="anchor log to verify against "
+                                     "(default: the path saved by setup)")
+    p.add_argument("--witness", help="witness log to cross-check "
+                                     "(default: found beside the anchors)")
+    p.add_argument("--format", choices=("md", "json"), default="md",
+                   help="md: the assessor document. json: the "
+                        "machine-readable mapping")
+    p.add_argument("--out", help="write the questionnaire here (default: stdout)")
+    p.set_defaults(func=cmd_questionnaire)
+
+    p = sub.add_parser("retention", help="show or set the record's "
+                                         "retention policy (recorded as "
+                                         "a signed-at-next-anchor policy "
+                                         "event; warns below the EU AI "
+                                         "Act Art. 19 floor and when "
+                                         "shrinking an anchored value)")
+    p.add_argument("action", choices=("show", "set"))
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors", help="anchor log (default: the path saved by setup)")
+    p.add_argument("--days", type=int, help="retention period in days (set)")
+    p.set_defaults(func=cmd_retention)
+
+    p = sub.add_parser("redact-report", help="re-verify the record's "
+                                            "redaction claims: no known "
+                                            "secret/PII pattern survives "
+                                            "in any stored payload, and "
+                                            "every redaction record "
+                                            "checks out")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--out", help="write the report here (default: stdout)")
+    p.set_defaults(func=cmd_redact_report)
 
     p = sub.add_parser("prove", help="prove ONE event is in the signed "
                                      "record — without disclosing the "
@@ -986,7 +1160,9 @@ def main(argv: list[str] | None = None) -> int:
                                           "diff", "evidence", "bundle",
                                           "coverage", "policy",
                                           "approve", "provenance",
-                                          "cost", "replay-verdict") \
+                                          "cost", "replay-verdict",
+                                          "questionnaire", "retention",
+                                          "redact-report") \
             and not args.store:
         parser.error("no store given and none saved — run "
                      "`agenttrace setup` first, or pass --store")
@@ -997,7 +1173,8 @@ def main(argv: list[str] | None = None) -> int:
                          "`agenttrace setup` first, or pass --anchors")
     if getattr(args, "command", None) == "verify" and not args.anchors:
         args.anchors = config_mod.default_anchors()
-    if getattr(args, "command", None) in ("evidence", "bundle") \
+    if getattr(args, "command", None) in ("evidence", "bundle",
+                                          "questionnaire", "retention") \
             and not args.anchors:
         args.anchors = config_mod.default_anchors()
     if getattr(args, "command", None) == "prove" and not args.anchors:

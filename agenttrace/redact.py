@@ -145,3 +145,226 @@ def redact_event(event: dict) -> dict:
 def redact_events(events: list[dict]) -> list[dict]:
     """Redact a list of pre-store events (see redact_event)."""
     return [redact_event(e) for e in events]
+
+
+# ---------------------------------------------------------------------------
+# Redaction verification (additive): re-prove a store's redaction claims.
+#
+# Capture-time redaction above *claims* two things about a stored event:
+# that the patterns named in its ``redaction`` record are the ones that
+# fired, and that nothing matching the pattern set survives in the
+# payload. The original values are gone by design, so the claim cannot
+# be re-derived from them -- but it can be re-checked from what remains:
+#
+#   (a) re-running the scrubber over the stored payload changes nothing
+#       (no known pattern matches anywhere in it now);
+#   (b) every recorded pattern class is one this module knows;
+#   (c) the recorded match count is at least the number of replacement
+#       tokens present in the payload (every match leaves exactly one
+#       token, and tokens are fixed strings, so they are countable).
+#
+# Events with NO ``redaction`` record get the mirror check: if the
+# scrubber *would* fire on their payload, they entered the store
+# un-redacted despite containing a match -- exactly what events written
+# before redaction-at-capture existed, or via a path that bypassed it,
+# look like. "No match" means no *known-pattern* match: the pattern set
+# is regex-based, so this is never a proof that no PII exists.
+# ---------------------------------------------------------------------------
+
+import json as _json
+from datetime import datetime as _datetime, timezone as _timezone
+
+# Every replacement token the scrubber can leave behind, deduplicated.
+REPLACEMENT_TOKENS: list[str] = list(dict.fromkeys(
+    [replacement for _, _, replacement in PII_PATTERNS]
+    + [f"[REDACTED:{name.upper()}]" for name, _ in INJECTION_PATTERNS]
+))
+
+_KNOWN_PATTERN_NAMES = frozenset(PATTERN_NAMES)
+
+
+def _count_replacement_tokens(payload) -> int:
+    """Count scrubber replacement tokens anywhere in a payload."""
+    blob = _json.dumps(payload)
+    return sum(blob.count(token) for token in REPLACEMENT_TOKENS)
+
+
+def _live_patterns(payload) -> dict[str, int]:
+    """Pattern classes that would still fire on this payload."""
+    fired: dict[str, int] = {}
+    _scrub_value(copy.deepcopy(payload), fired)
+    return fired
+
+
+def redaction_report(store_path) -> dict:
+    """Re-verify a store's redaction claims, event by event.
+
+    Returns a dict: ``chain_ok``, ``event_count``, ``head_hash``,
+    ``events_with_redaction``, ``events_clean``, ``findings`` (each a
+    dict with ``seq``, ``kind``, ``detail`` and, where relevant,
+    ``patterns``), ``token_count_check`` ("CHECKED" -- replacement
+    tokens are fixed strings and therefore countable), and ``verdict``:
+    ``VERIFIED`` (chain intact, every claim re-checked clean),
+    ``FAILED`` (broken chain or any finding), or
+    ``NO REDACTIONS RECORDED`` (chain intact, no event carries a
+    redaction record and no un-redacted match was found -- a plain
+    statement of fact, not a pass).
+    """
+    from . import store as _store  # lazy: store imports this module
+
+    result = _store.verify(store_path)
+    events = _store.load_events(store_path)
+    findings: list[dict] = []
+    if not result.ok:
+        findings.append({
+            "seq": result.broken_seq,
+            "kind": "CHAIN_BROKEN",
+            "detail": f"hash chain fails verification: {result.detail}",
+        })
+
+    events_with_redaction = 0
+    events_clean = 0
+    for event in events:
+        seq = event.get("seq")
+        payload = event.get("payload", {})
+        record = event.get("redaction")
+        live = _live_patterns(payload)
+        if record is None:
+            if live:
+                findings.append({
+                    "seq": seq,
+                    "kind": "UNREDACTED_MATCH",
+                    "detail": ("event carries no redaction record but its "
+                               "payload still matches known pattern "
+                               "classes; it entered the store un-redacted"),
+                    "patterns": sorted(live),
+                })
+            else:
+                events_clean += 1
+            continue
+        events_with_redaction += 1
+        if live:
+            findings.append({
+                "seq": seq,
+                "kind": "INCOMPLETE_REDACTION",
+                "detail": ("event claims redaction but re-running the "
+                           "scrubber still fires on its stored payload; "
+                           "a live secret/PII pattern is still present"),
+                "patterns": sorted(live),
+            })
+        recorded = record.get("patterns", [])
+        unknown = sorted(set(recorded) - _KNOWN_PATTERN_NAMES)
+        if unknown:
+            findings.append({
+                "seq": seq,
+                "kind": "UNKNOWN_PATTERN_CLASS",
+                "detail": ("redaction record names pattern classes this "
+                           "module does not know"),
+                "patterns": unknown,
+            })
+        tokens = _count_replacement_tokens(payload)
+        recorded_matches = int(record.get("matches", 0))
+        if recorded_matches < tokens:
+            findings.append({
+                "seq": seq,
+                "kind": "MATCH_COUNT_BELOW_TOKENS",
+                "detail": (f"redaction record claims {recorded_matches} "
+                           f"match(es) but the payload holds {tokens} "
+                           "replacement token(s); every match leaves "
+                           "exactly one token, so the count cannot be "
+                           "smaller than the token total"),
+            })
+
+    if findings:
+        verdict = "FAILED"
+    elif events_with_redaction == 0:
+        verdict = "NO REDACTIONS RECORDED"
+    else:
+        verdict = "VERIFIED"
+    return {
+        "chain_ok": result.ok,
+        "event_count": len(events),
+        "head_hash": events[-1]["hash"] if events else _store.GENESIS,
+        "events_with_redaction": events_with_redaction,
+        "events_clean": events_clean,
+        "token_count_check": "CHECKED",
+        "findings": findings,
+        "verdict": verdict,
+    }
+
+
+def render_redaction_report(report: dict) -> str:
+    """Render a redaction_report dict as standalone Markdown.
+
+    Suitable to attach to a GDPR / SOC 2 evidence file: it names the
+    record (head hash + event count), the verdict, every finding, the
+    method, and the honest limits of what was actually proven.
+    """
+    generated = _datetime.now(_timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    lines = [
+        "# AgentTrace Redaction Verification Report",
+        "",
+        f"- **Record head hash:** `{report['head_hash']}`",
+        f"- **Events in record:** {report['event_count']}",
+        f"- **Hash chain verifies:** {'yes' if report['chain_ok'] else 'NO'}",
+        f"- **Events with a redaction record:** {report['events_with_redaction']}",
+        f"- **Events verified clean (no record, no live match):** {report['events_clean']}",
+        f"- **Verdict:** **{report['verdict']}**",
+        f"- **Generated at:** {generated} (UTC)",
+        "",
+        "## Findings",
+        "",
+    ]
+    if report["findings"]:
+        lines += [
+            "| Seq | Finding | Pattern classes | Detail |",
+            "|---|---|---|---|",
+        ]
+        for f in report["findings"]:
+            patterns = ", ".join(f.get("patterns", [])) or "—"
+            seq = f["seq"] if f["seq"] is not None else "—"
+            lines.append(
+                f"| {seq} | {f['kind']} | {patterns} | {f['detail']} |")
+    else:
+        lines.append("No findings. Every redaction claim re-checked clean.")
+    lines += [
+        "",
+        "## Method",
+        "",
+        "The record's hash chain was verified end-to-end first; a broken "
+        "chain fails the verdict on its own. For every event carrying a "
+        "`redaction` record, the capture-time scrubber was re-run over a "
+        "deep copy of the stored payload: any further change means the "
+        "original redaction was incomplete. The recorded pattern classes "
+        "were checked against the scrubber's known pattern set, and the "
+        "recorded match count was checked against the number of "
+        "replacement tokens present in the payload (each match leaves "
+        "exactly one fixed token, so tokens are countable). Every event "
+        "without a redaction record was scrubbed as well: a payload the "
+        "scrubber would still fire on entered the store un-redacted.",
+        "",
+        "## Limits",
+        "",
+        "- The original redacted values are gone by design, so the "
+        "recorded pattern classes cannot be re-derived from them; what "
+        "is proven is that no known pattern matches the stored payload "
+        "now, that the recorded classes are known classes, and that the "
+        "recorded count is consistent with the tokens present.",
+        "- The pattern set is regex-based. \"No match\" means no "
+        "*known-pattern* match — it is not a proof that no PII or secret "
+        "exists in any form.",
+        "- Events written before redaction-at-capture existed, or via "
+        "paths that bypass it, are exactly what the un-redacted-match "
+        "check catches; a clean report for a record that predates "
+        "redaction should be read with its capture history in mind.",
+        "- Replacement tokens are fixed strings; token text appearing "
+        "naturally in a payload would inflate the token count used by "
+        "the count check.",
+        "",
+        "## Attestation",
+        "",
+        "Operator signature: ______________________________"
+        "    Date: ______________",
+        "",
+    ]
+    return "\n".join(lines)

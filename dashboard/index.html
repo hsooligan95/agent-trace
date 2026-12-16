@@ -174,6 +174,10 @@
   .feed-row .ch{font-weight:700;letter-spacing:.06em}
   .feed-row .ch.bad{color:var(--bad)} .feed-row .ch.warn{color:var(--amber)} .feed-row .ch.good{color:var(--ok)}
   .feed-row .sm{color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+  .seal-bad{border:1px solid var(--bad);background:#2a0f0e;color:#f0b6b2;
+            padding:8px 12px;margin-bottom:8px;font-size:12px}
+  .seal-bad .h{color:var(--bad);letter-spacing:.14em;font-size:11px;font-weight:700}
+  .seal-note{color:var(--dim);font-size:11.5px;margin-top:6px}
   .cost-row{display:flex;justify-content:space-between;color:var(--dim);font-size:11.5px;padding:1px 0}
   .cost-row b{color:var(--ink);font-weight:600}
   .bar{height:4px;background:var(--line);margin:2px 0 7px}
@@ -334,6 +338,11 @@
     <div class="stat"><span class="k">TOTAL COST</span><span class="v"><span id="ov-cost">—</span> <small id="ov-costsub"></small></span></div>
     <div class="stat"><span class="k">WINDOW</span><span class="v" id="ov-window">—</span></div>
   </div>
+
+  <section id="sealed-costs-sec">
+    <h2>SEALED COSTS <span class="sub">— per-customer totals committed by a cost_seal event in the record, re-derived and checked against the cost events it seals · a seal that no longer verifies is shown broken, never silently fine</span></h2>
+    <div id="sealed-costs"><div class="empty-note">—</div></div>
+  </section>
 
   <section id="fleet-sec">
     <h2>FLEET — ONE ROW PER AGENT TYPE <span class="sub">— whole store · status is categorical, components visible — no blended score · click a row for that type's page</span></h2>
@@ -833,6 +842,7 @@ function render(st){
   } else $("stream").innerHTML = '<div class="empty-note">—</div>';
 
   renderCostBars($("costbars"), st.cost_steps);
+  renderSealedCosts(st.sealed_costs);
 
   if (st.stream.length) lastSeq = Math.max.apply(null, st.stream.map(e => e.seq));
   updateLive(st.events);
@@ -1271,6 +1281,40 @@ document.addEventListener("keydown", e => {
   else if (e.key === "ArrowLeft") selectRpStep(rpIdx - 1);
 });
 
+/* ---- sealed costs (cost_seal events, via costing.verify_seal) ---- */
+function renderSealedCosts(sc){
+  const el = $("sealed-costs");
+  if (!el) return;
+  if (!sc || !sc.present){
+    el.innerHTML = '<div class="empty-note">No sealed costs in this record</div>';
+    return;
+  }
+  let s = "";
+  if (sc.verified){
+    s += '<span class="pill ok">SEAL <b>VERIFIED ✓</b></span> '
+       + '<span class="seal-note">seal at seq #' + sc.seal_seq
+       + ' · sealed through seq #' + sc.sealed_through_seq
+       + ' · ' + sc.cost_events + ' cost event(s)</span>';
+  } else {
+    s += '<div class="seal-bad"><span class="h">SEAL UNVERIFIED ✗ — VERIFICATION FAILED.</span> '
+       + 'The sealed totals below are the seal\'s own claims and no longer re-derive '
+       + 'from the cost events in this record: ' + esc(sc.verification || "") + '</div>'
+       + '<span class="pill broken">SEAL UNVERIFIED ✗</span> '
+       + '<span class="seal-note">seal at seq #' + sc.seal_seq
+       + ' · sealed through seq #' + sc.sealed_through_seq
+       + ' · ' + sc.cost_events + ' cost event(s)</span>';
+  }
+  s += '<div style="overflow-x:auto"><table class="ftable">'
+     + '<thead><tr><th>CUSTOMER</th><th>SEALED TOTAL (USD)</th><th>COST EVENTS</th></tr></thead><tbody>'
+     + (sc.customers || []).map(c =>
+         '<tr><td><span class="src">' + esc(c.customer) + '</span></td>'
+         + '<td class="num">$' + esc(c.total_usd) + '</td>'
+         + '<td class="num">' + c.events + '</td></tr>').join("")
+     + '</tbody></table></div>'
+     + '<div class="seal-note">' + esc(sc.verification || "") + '</div>';
+  el.innerHTML = s;
+}
+
 /* ---- tier 1: admin overview ---- */
 const STATUS_TONE = {blocked:"#e5534b", running:"#43b581", idle:"#49525f"};
 
@@ -1354,6 +1398,7 @@ function renderOverview(ov){
   } else $("ov-feed").innerHTML = '<div class="empty-note">—</div>';
 
   renderCostBars($("ov-costbars"), ov.cost_steps);
+  renderSealedCosts(ov.sealed_costs);
   updateLive(ov.events);
 }
 

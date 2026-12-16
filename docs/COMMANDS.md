@@ -130,7 +130,12 @@ agenttrace dashboard [--store PATH] [--anchors PATH] [--host HOST] [--port PORT]
 Serves the single-page dashboard over the store: fleet graph, trace
 ribbon, span tree, decision records, event stream, incidents, replay,
 trace compare, chain status, and — when an anchor log is given — the
-signed-anchor status. Read-only absolutely: every non-GET request is
+signed-anchor status. When the record carries a cost seal, the
+overview shows a **Sealed costs** panel: the per-customer totals the
+seal commits, re-verified in the dashboard (a seal whose totals no
+longer match is shown as SEAL UNVERIFIED, never silently fine); a
+record with no seal shows an explicit "No sealed costs" state.
+Read-only absolutely: every non-GET request is
 rejected with 405.
 
 | Flag | Purpose |
@@ -357,7 +362,7 @@ count, and the command exits 1.
 
 ```bash
 agenttrace evidence [--store PATH] [--anchors PATH] [--witness PATH]
-                    [--format md|html] [--out FILE]
+                    [--format md|html|pdf] [--out FILE]
 ```
 
 Verifies the record first (chain, anchors, witness), then generates
@@ -375,6 +380,17 @@ record **in the reader's browser**: the chain is recomputed and the
 Ed25519 anchor signatures checked with WebCrypto, live, from the data
 embedded in the file. Exit code: 0 when verified (or verified-with-
 declared-extension), 1 when any check failed.
+
+`--format pdf` emits the same pack as a printable PDF (generated
+with a minimal standard-library writer — no extra dependency) ending
+in an **auditor signature block**: blank lines for the auditor's
+name, organization, date, verdict and signature, with the record's
+head hash, event count, latest anchor reference and verification
+verdict printed beside them for cross-checking, plus any independent
+verification references the record carries (witness digest, Rekor
+log index, RFC 3161 stamp). A NOT VERIFIED pack is stamped as such
+on page 1 and in the signature block — it cannot look signable.
+Write it with `--out`.
 
 ## bundle — one file an assessor can keep
 
@@ -465,10 +481,12 @@ index, inclusion proof) is appended to the witness log as a
 live log and verifies it: the body binds to the same anchor
 payload (Rekor stores entries in canonical hashed form — the
 payload's SHA-256 in place of the content), the signature
-matches, and the RFC 6962 inclusion proof folds up to the root
-hash the log returns. Exit 1 if any record fails. Note: the
-checkpoint (signed tree head) signature is not verified — the
-declared gap is in ci/REKOR_WITNESS_SPEC.md.
+matches, the RFC 6962 inclusion proof folds up to the root
+hash the log returns, **and the checkpoint (signed tree head)
+signature is verified against Rekor's published log key** —
+the full chain from the operator's anchor to a tree head the
+log itself signed (spec: ci/REKOR_CHECKPOINT_SPEC.md). Exit 1
+if any record fails.
 
 ## provenance — the decision-provenance graph
 
@@ -518,6 +536,7 @@ producer reported its costs completely.
 agenttrace erase keygen --keyring PATH --subject ID
 agenttrace erase shred  --store PATH --keyring PATH --subject ID
                         --confirm
+agenttrace erase report --store PATH [--keyring PATH] [--out FILE]
 ```
 
 Per-subject encryption for GDPR-style erasure (full spec +
@@ -531,6 +550,19 @@ become unrecoverable while the chain still verifies end to end.
 `--confirm` is required — destruction is irreversible. Scope,
 stated plainly: plaintext-captured events, event metadata,
 keyring backups, and pre-erasure store copies are not affected.
+
+`erase report` re-verifies every erasure the record claims: for
+each `erasure_receipt` it checks the chain still verifies, the
+destroyed key is absent from the keyring (by the receipt's key
+fingerprint — pass `--keyring`; without it this check is
+UNCONFIRMABLE, never assumed), every sealed envelope for the
+subject still fails decryption, and the sealed count matches the
+receipt. The output is a standalone Markdown attestation (verdict
+per receipt, method statement, the honest limits above) suitable
+for a GDPR-style erasure file, with an operator/DPO signature
+line. A record with no receipts reports NO ERASURES RECORDED —
+a plain statement, never a pass. Exit 0 = VERIFIED or NO
+ERASURES RECORDED, 1 = any receipt FAILED or UNCONFIRMABLE.
 
 ## replay-verdict — re-derive a trace's decisions
 
@@ -554,6 +586,97 @@ trace. `--record` appends the verdict to the record itself.
 Exit 0 = VERIFIED/MATCH, 1 = DIVERGED, 2 = nothing to judge.
 This re-derives decisions from recorded inputs; it does not
 re-run producer code.
+
+## questionnaire — a security questionnaire answered by the record
+
+```bash
+agenttrace questionnaire [--store PATH] [--anchors PATH]
+                         [--witness PATH] [--format md|json]
+                         [--out FILE]
+```
+
+Answers a CAIQ/SIG-style security questionnaire (15 questions:
+logging integrity, retention, erasure/data-subject rights, change
+control, incident evidence, independent witnessing/timestamping,
+cost accountability) **from the record's live verified state** —
+never from boilerplate. Each answer is derived at generation time
+(the chain and anchors are re-verified, the latest policy events,
+erasure receipts, coverage attestations, approvals, witness and
+Rekor records, TSA stamps and cost seals are read from the record
+itself) and carries its evidence pointer (seq numbers, anchor
+references, verification results). Anything the record cannot
+support is answered **NOT EVIDENCED**, naming what is missing; a
+broken chain degrades every answer. The questions are CAIQ/SIG-
+style mappings at control-domain granularity, labelled as such —
+not the official instruments. Spec: ci/QUESTIONNAIRE_SPEC.md.
+Exit 0 = chain OK, 1 = chain broken.
+
+## retention — the record's retention policy, on the record
+
+```bash
+agenttrace retention show [--store PATH] [--anchors PATH]
+agenttrace retention set  --days N [--store PATH] [--anchors PATH]
+```
+
+Retention is a policy event in the record (signed at the next
+anchor), not a mutable setting: `show` folds the record's policy
+events into the effective value — days, the seq that set it,
+whether an anchor covers it, legal-hold state — and compares it
+against the EU AI Act Art. 19 six-month floor for high-risk-system
+logs. `set` records a new value through the same policy mechanism
+the `policy` command uses, and **warns without blocking** when the
+value is below that floor, or lower than a value an anchor already
+covers (an operator must not silently shrink a signed
+declaration). The assessor bundle's RETENTION.md derives from the
+same effective value, floor comparison included. Spec:
+ci/RETENTION_SPEC.md.
+
+## redact-report — prove the record's redactions
+
+```bash
+agenttrace redact-report [--store PATH] [--out FILE]
+```
+
+Redaction happens at capture; this command verifies it after the
+fact. Every stored payload is re-run through the capture
+scrubber: a redaction-record event that scrubs further was
+incompletely redacted; an event with no redaction record that
+would fire entered the store un-redacted (named by seq, with the
+pattern classes). Recorded pattern classes must be known classes,
+and each recorded match count must be backed by replacement
+tokens present in the payload. Output is a standalone Markdown
+report with the honest limit in print: the pattern set is
+regex-based, so "no match" means no known-pattern match — not a
+proof that no PII of any shape exists. Verdicts: VERIFIED /
+FAILED / NO REDACTIONS RECORDED (a plain statement, not a pass).
+Exit 0 = VERIFIED or NO REDACTIONS RECORDED, 1 = FAILED.
+
+## Framework producers — LangChain and CrewAI (library)
+
+Not CLI subcommands: importable producers that write framework
+runs into a store as they happen.
+
+```python
+from agenttrace.producers.langchain import AgentTraceCallbackHandler
+handler = AgentTraceCallbackHandler(store_path="record.jsonl")
+# pass `handler` in your LangChain callbacks=[...] as usual
+
+from agenttrace.producers.crewai import AgentTraceCrewListener
+listener = AgentTraceCrewListener(store_path="record.jsonl")
+# pass listener.step_callback / listener.task_callback to your crew
+```
+
+The LangChain handler implements the callback interface
+(LLM/tool/chain/agent callbacks, errors included) and preserves
+the framework's own run/parent IDs as the trace correlation. The
+CrewAI listener fits its step/task callback points and preserves
+the fields CrewAI emits; CrewAI callbacks carry no run IDs, so one
+listener instance is one trace — no linkage is invented. Both
+modules import cleanly with the frameworks absent (lazy/defensive
+imports) — the events they emit are ordinary AgentTrace events,
+verified by the same chain as every other producer. Framework
+integrations are table stakes for adoption; what they feed is
+the differentiated part.
 
 ## Companion entry point: agenttrace-run
 

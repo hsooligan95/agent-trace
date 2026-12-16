@@ -125,6 +125,7 @@ def generate_ed25519_key():
 def save_ed25519_key(private_key, path) -> Path:
     """Write the private key as PKCS8 PEM, mode 600. Refuses to
     overwrite an existing key file."""
+    _ed25519()  # clean ValueError when the signing extra is absent
     from cryptography.hazmat.primitives import serialization
     path = Path(path)
     if path.exists():
@@ -141,13 +142,21 @@ def save_ed25519_key(private_key, path) -> Path:
 
 def load_ed25519_key(path):
     """Load an Ed25519 private key from a PKCS8 PEM file, or None
-    when the file does not exist."""
-    from cryptography.hazmat.primitives import serialization
+    when the file does not exist.
+
+    The existence check comes FIRST, before any cryptography
+    import: on a base install (no agenttrace[signing] extra) a
+    missing key file must read as "no Ed25519 key" so callers fall
+    back to HMAC, not die with ModuleNotFoundError. When a key
+    file DOES exist but the package is missing, _ed25519() raises
+    the plain-language ValueError — an explicitly configured
+    Ed25519 setup is never silently downgraded."""
     path = Path(path)
     if not path.exists():
         return None
-    key = serialization.load_pem_private_key(path.read_bytes(), password=None)
     Ed25519PrivateKey, _ = _ed25519()
+    from cryptography.hazmat.primitives import serialization
+    key = serialization.load_pem_private_key(path.read_bytes(), password=None)
     if not isinstance(key, Ed25519PrivateKey):
         raise ValueError(f"{path} does not hold an Ed25519 private key")
     return key
@@ -177,8 +186,9 @@ def _sign_ed25519(private_key, payload: dict) -> str:
 
 def _verify_ed25519(public_b64: str, signature_b64: str, payload: dict) -> bool:
     import base64
+    _, Ed25519PublicKey = _ed25519()  # before the exceptions import,
+    # so a missing package raises the clean ValueError, not a traceback
     from cryptography.exceptions import InvalidSignature
-    _, Ed25519PublicKey = _ed25519()
     try:
         public = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_b64))
         public.verify(base64.b64decode(signature_b64),

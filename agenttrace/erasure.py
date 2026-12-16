@@ -228,6 +228,281 @@ def decrypt_events(events: list[dict], keyring: dict) -> list[dict]:
 
 
 # ------------------------------------------------------------------
+# Erasure verification: re-verify every receipt in a store
+
+def _keyring_fingerprints(keyring: dict) -> set:
+    """Fingerprints of every key currently in ``keyring``. The
+    receipt names the destroyed key by fingerprint, so presence is
+    checked against THAT key, not just the subject slot: a fresh key
+    created for the same subject after erasure is a different key
+    and does not resurrect the shredded ciphertext."""
+    prints = set()
+    for encoded in keyring.values():
+        try:
+            prints.add(key_fingerprint(
+                base64.b64decode(str(encoded).encode("ascii"))))
+        except Exception:
+            continue
+    return prints
+
+
+def erasure_report(store_path, keyring_path=None) -> dict:
+    """Re-verify every erasure recorded in the store at ``store_path``.
+
+    For each ``erasure_receipt`` event, this checks: (1) the store's
+    hash chain verifies end-to-end; (2) the destroyed key — named on
+    the receipt by fingerprint — is absent from the keyring at
+    ``keyring_path`` (when one is given); (3) every still-sealed
+    envelope event for the receipt's subject_ref fails decryption
+    with the current keyring, i.e. no payload recovers; and (4) the
+    number of sealed envelope events found matches the receipt's
+    ``events_shredded`` count. A store with no receipts is a plain
+    finding (verdict ``NO ERASURES RECORDED``), never an error and
+    never a pass. Without a keyring the key's absence cannot be
+    confirmed, so receipts are ``UNCONFIRMABLE``, not verified.
+    """
+    report = {
+        "store": str(store_path),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "chain_ok": False,
+        "chain_detail": "",
+        "broken_seq": None,
+        "event_count": 0,
+        "head_hash": store_mod.GENESIS,
+        "keyring_provided": keyring_path is not None,
+        "keyring": str(keyring_path) if keyring_path is not None else None,
+        "receipts": [],
+        "receipt_count": 0,
+        "verdict": "FAILED",
+    }
+    try:
+        chain = store_mod.verify(store_path)
+    except Exception as exc:  # unreadable / unsupported store
+        report["chain_detail"] = f"verification error: {exc}"
+        return report
+    report["chain_ok"] = bool(chain.ok)
+    report["chain_detail"] = chain.detail
+    report["broken_seq"] = chain.broken_seq
+    report["event_count"] = chain.count
+    try:
+        events = store_mod.load_events(store_path)
+    except Exception as exc:
+        if chain.ok:
+            report["chain_ok"] = False
+            report["chain_detail"] = f"could not load events: {exc}"
+        return report
+    if events:
+        report["head_hash"] = events[-1].get("hash", store_mod.GENESIS)
+    keyring: dict = {}
+    if keyring_path is not None:
+        keyring = load_keyring(keyring_path)
+    live_fingerprints = _keyring_fingerprints(keyring)
+    receipt_events = [e for e in events
+                      if e.get("type") == "erasure_receipt"]
+    for receipt in receipt_events:
+        payload = receipt.get("payload") or {}
+        ref = payload.get("subject_ref", "")
+        fingerprint = payload.get("key_fingerprint", "")
+        claimed = payload.get("events_shredded")
+        findings: list[str] = []
+        sealed = [e for e in events
+                  if _is_envelope(e.get("payload"))
+                  and e["payload"]["subject_ref"] == ref]
+        sealed_found = len(sealed)
+        # (2) Is the destroyed key absent?
+        if keyring_path is None:
+            key_status = "KEYRING NOT PROVIDED"
+            findings.append(
+                "no keyring was provided, so the destroyed key's "
+                "absence cannot be confirmed")
+        elif fingerprint and fingerprint in live_fingerprints:
+            key_status = "KEY STILL PRESENT"
+            findings.append(
+                f"the key with fingerprint {fingerprint} named on "
+                "the receipt is still present in the keyring — the "
+                "shred claim does not hold while the key lives")
+        else:
+            key_status = "KEY ABSENT"
+            # A different key for the same subject_ref is not the
+            # destroyed key, but an attestation should name it.
+            for candidate_id in keyring:
+                if subject_ref(candidate_id) == ref:
+                    findings.append(
+                        "a key for this subject exists in the keyring "
+                        "but its fingerprint differs from the receipt "
+                        "— it is not the destroyed key (it may have "
+                        "been created after the erasure)")
+                    break
+        # (3) Ciphertext unrecoverable: no sealed event may decrypt.
+        attempts_failed = 0
+        decrypted = 0
+        for sealed_event in sealed:
+            try:
+                decrypt_event(sealed_event, keyring)
+                decrypted += 1
+            except Exception:
+                # KeyUnavailable (no key) or a GCM failure under a
+                # different key: either way the payload did not
+                # recover.
+                attempts_failed += 1
+        if decrypted:
+            findings.append(
+                f"{decrypted} of {sealed_found} sealed envelope "
+                "event(s) for this subject still decrypt with the "
+                "current keyring — their payloads are recoverable")
+        # (4) Count check: sealed envelopes vs the receipt's claim.
+        if claimed is not None and sealed_found != claimed:
+            findings.append(
+                f"count mismatch: receipt claims {claimed} events "
+                f"shredded but {sealed_found} sealed envelope "
+                "event(s) for this subject were found in the store")
+        # Status: a broken chain fails every receipt with the report.
+        if not chain.ok:
+            status = "FAILED"
+            findings.append(
+                f"the store's hash chain does not verify "
+                f"(broken at seq {chain.broken_seq}: {chain.detail})"
+                " — no receipt in a broken record can be relied on")
+        elif key_status == "KEY STILL PRESENT" or decrypted:
+            status = "FAILED"
+        elif claimed is not None and sealed_found != claimed:
+            status = "FAILED"
+        elif key_status == "KEYRING NOT PROVIDED":
+            status = "UNCONFIRMABLE"
+        else:
+            status = "VERIFIED"
+        report["receipts"].append({
+            "seq": receipt.get("seq"),
+            "subject_ref": ref,
+            "key_fingerprint": fingerprint,
+            "method": payload.get("method", ""),
+            "erased_at": payload.get("erased_at", ""),
+            "events_shredded": claimed,
+            "sealed_events_found": sealed_found,
+            "key_status": key_status,
+            "decrypt_attempts": sealed_found,
+            "decrypt_attempts_failed": attempts_failed,
+            "decrypt_succeeded": decrypted,
+            "status": status,
+            "findings": findings,
+        })
+    report["receipt_count"] = len(report["receipts"])
+    report["receipts_count"] = report["receipt_count"]
+    if not report["receipts"]:
+        report["verdict"] = ("NO ERASURES RECORDED" if chain.ok
+                             else "FAILED")
+    elif not chain.ok:
+        report["verdict"] = "FAILED"
+    elif any(r["status"] == "FAILED" for r in report["receipts"]):
+        report["verdict"] = "FAILED"
+    elif any(r["status"] == "UNCONFIRMABLE" for r in report["receipts"]):
+        report["verdict"] = "UNCONFIRMABLE"
+    else:
+        report["verdict"] = "VERIFIED"
+    return report
+
+
+def render_erasure_report(report: dict) -> str:
+    """Render an erasure_report dict as a standalone Markdown
+    attestation an operator / DPO can sign. The wording is kept
+    honest on purpose: this is evidence FOR an erasure attestation,
+    not a declaration of GDPR compliance (see the limits section)."""
+    lines = ["# AgentTrace erasure verification report", ""]
+    lines.append(f"**Verdict: {report.get('verdict', 'FAILED')}**")
+    lines.append("")
+    lines += ["## Record identification", "",
+              f"- Store: `{report.get('store', '')}`",
+              f"- Store head hash: `{report.get('head_hash', '')}`",
+              f"- Events in store: {report.get('event_count', 0)}",
+              f"- Hash chain: "
+              f"{'OK — every hash verified' if report.get('chain_ok') else 'BROKEN'}"
+              + ("" if report.get("chain_ok") else
+                 f" at seq {report.get('broken_seq')}: "
+                 f"{report.get('chain_detail', '')}"),
+              f"- Erasure receipts found: "
+              f"{report.get('receipt_count', len(report.get('receipts', [])))}",
+              f"- Keyring checked: "
+              f"`{report['keyring']}`" if report.get("keyring")
+              else "- Keyring checked: none provided — key absence "
+                   "could not be confirmed",
+              f"- Generated: {report.get('generated_at', '')}",
+              ""]
+    lines += ["## Erasure receipts", ""]
+    receipts = report.get("receipts") or []
+    if not receipts:
+        lines += ["No erasures recorded: this store contains no "
+                  "erasure_receipt events. This report makes no "
+                  "erasure claim for any subject.", ""]
+    else:
+        lines += ["| Receipt seq | Subject ref | Key fingerprint | "
+                  "Events shredded (receipt) | Sealed events found | "
+                  "Key status | Decrypt attempts failed | Status |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for r in receipts:
+            lines.append(
+                f"| {r.get('seq')} | `{str(r.get('subject_ref', ''))[:16]}…` "
+                f"| `{r.get('key_fingerprint', '')}` "
+                f"| {r.get('events_shredded')} "
+                f"| {r.get('sealed_events_found')} "
+                f"| {r.get('key_status')} "
+                f"| {r.get('decrypt_attempts_failed')} "
+                f"| {r.get('status')} |")
+        lines.append("")
+        for r in receipts:
+            if r.get("findings"):
+                lines.append(f"Findings for receipt at seq {r.get('seq')}:")
+                for finding in r["findings"]:
+                    lines.append(f"- {finding}")
+                lines.append("")
+    lines += ["## Method", "",
+              "Erasure was performed by crypto-shredding as specified "
+              "in `ci/ERASURE_SPEC.md`: each subject's payloads were "
+              "encrypted at capture under a per-subject AES-256-GCM "
+              "key, and erasure destroyed that key and appended an "
+              "in-band `erasure_receipt` event to the hash-chained "
+              "record. This report re-verified, for every receipt: "
+              "that the hash chain verifies end-to-end; that the "
+              "destroyed key (named on the receipt by fingerprint) "
+              "is absent from the operator keyring; that every "
+              "still-sealed envelope event for the subject fails "
+              "decryption with the current keyring; and that the "
+              "number of sealed envelope events found matches the "
+              "receipt's shredded count. The ciphertext remains in "
+              "the record, so the chain — and every other subject's "
+              "evidence — still verifies.", ""]
+    lines += ["## Honest limits", "",
+              "- This report is evidence FOR an erasure attestation. "
+              "It is not a declaration of GDPR compliance: whether "
+              "crypto-shredding satisfies a given regulator's reading "
+              "of GDPR Art. 17 is a legal judgement for the operator.",
+              "- Metadata is not erased: timestamps, source, agent, "
+              "trace_id, and the fact that encrypted events exist all "
+              "remain in the record. For many subjects the metadata "
+              "is itself personal data.",
+              "- Plaintext events are not erased: only payloads "
+              "captured as encrypted envelopes under a subject key "
+              "are shredded. Events captured without encryption are "
+              "untouched and unshreddable by this method.",
+              "- `subject_ref` is a pseudonym, not an anonymiser: a "
+              "guessable subject identifier can be tested against it "
+              "by anyone who can compute the hash.",
+              "- Keyring backups defeat erasure: a backed-up copy of "
+              "the destroyed key would resurrect the data. Rotating "
+              "or destroying keyring backups with the key is an "
+              "operator duty this tool cannot perform or verify.",
+              "- Copies of the store made before erasure hold the "
+              "same ciphertext; it is equally unrecoverable without "
+              "the key, but this report verifies only the store "
+              "named above.", ""]
+    lines += ["## Signature", "",
+              "Operator: ______________________________  "
+              "Date: ______________", "",
+              "Data Protection Officer: ______________________________  "
+              "Date: ______________", ""]
+    return "\n".join(lines) + "\n"
+
+
+# ------------------------------------------------------------------
 # Erasure: destroy the key, record the receipt in-band
 
 def erase_subject(store_path, keyring_path, subject_id: str) -> dict:

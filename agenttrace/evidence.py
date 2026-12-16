@@ -631,6 +631,7 @@ policies (and NIST SP 800-53 AU-11) call for.
 - Events: {count}
 - Retention basis: {basis}
 - Retain until at least: {retain_until}
+- EU AI Act Art. 19 floor: {floor}
 
 EU AI Act Articles 12 and 19 require automatically generated logs to
 be kept for at least six months; this declaration uses {days} days
@@ -648,17 +649,24 @@ meant to live in storage the operator owns.
 
 def _retention_text(report: dict) -> str:
     from datetime import datetime, timedelta
+
+    from . import retention as retention_mod
     events = report.get("events") or []
-    days, basis = 183, "the six-month floor (EU AI Act Art. 12/19)"
-    for e in events:
-        if e.get("type") == "policy_change":
-            payload = e.get("payload") or {}
-            if payload.get("retention_days"):
-                days = int(payload["retention_days"])
-                basis = (f"the operator's policy_change event at seq "
-                         f"{e.get('seq')} ({days} days"
-                         + (", legal hold ON" if payload.get("legal_hold")
-                            else "") + ")")
+    # Single source of truth: the same fold the CLI reads
+    # (agenttrace/retention.py, ci/RETENTION_SPEC.md).
+    state = retention_mod.effective_retention(
+        events, report.get("anchors_path"))
+    if state["configured"]:
+        days = state["retention_days"]
+        basis = (f"the operator's policy_change event at seq "
+                 f"{state['source_seq']} ({days} days"
+                 + (", legal hold ON" if state["legal_hold"] else "")
+                 + ")")
+        floor = retention_mod.floor_comparison(days)
+    else:
+        days, basis = 183, "the six-month floor (EU AI Act Art. 12/19)"
+        floor = ("no retention configured in the record; this "
+                 "declaration defaults to the six-month floor")
     stamps = [e.get("ts", "") for e in events if e.get("ts")]
     first_ts = min(stamps) if stamps else "—"
     last_ts = max(stamps) if stamps else "—"
@@ -670,7 +678,8 @@ def _retention_text(report: dict) -> str:
         pass
     return _RETENTION_MD.format(first_ts=first_ts, last_ts=last_ts,
                                 count=report["event_count"], basis=basis,
-                                retain_until=retain_until, days=days)
+                                retain_until=retain_until, days=days,
+                                floor=floor)
 
 
 def build_bundle(store_path, anchors_path, witness_path, out_path) -> dict:

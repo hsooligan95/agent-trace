@@ -55,6 +55,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agenttrace import anchor as anchor_mod  # noqa: E402
+from agenttrace import costing as costing_mod  # noqa: E402
 from agenttrace import query as query_mod  # noqa: E402
 from agenttrace import replay as replay_mod  # noqa: E402
 from agenttrace import store as store_mod  # noqa: E402
@@ -144,6 +145,52 @@ def anchor_status(store_path: Path, anchors_path: Path | None) -> dict | None:
     return {**info, "status": status, "detail": result.detail}
 
 
+def sealed_costs(events: list[dict]) -> dict:
+    """Sealed per-customer cost totals for the dashboard.
+
+    Absence is explicit: with no cost_seal event, ``present`` is
+    False, ``verified`` is None (nothing was claimed, so nothing is
+    marked failed), and ``verification`` says so. When a seal is
+    present, the totals shown are the seal's own committed totals
+    (strings, exactly as sealed -- money never re-derived into a
+    float here), the per-customer event counts are recomputed from
+    the sealed prefix via costing.customer_totals, and
+    ``verified`` / ``verification`` come straight from
+    costing.verify_seal: a seal that no longer re-derives surfaces
+    as verified False with verify_seal's drift message, never as
+    silently fine.
+    """
+    seals = [e for e in events if e.get("type") == "cost_seal"]
+    if not seals:
+        return {"present": False, "customers": [], "seal_seq": None,
+                "sealed_through_seq": None, "cost_events": 0,
+                "verified": None,
+                "verification": "no cost seal in this record"}
+    seal = max(seals, key=lambda e: e.get("seq", 0))
+    payload = seal.get("payload", {})
+    through = payload.get("sealed_through_seq")
+    try:
+        verified, verification = costing_mod.verify_seal(events)
+    except Exception as exc:  # malformed seal/cost data: report, don't crash
+        verified, verification = False, f"seal verification error: {exc}"
+    try:
+        recomputed = costing_mod.customer_totals(events, upto_seq=through)
+    except Exception:
+        recomputed = {}
+    customers = [{
+        "customer": customer,
+        "total_usd": total_usd,
+        "events": recomputed.get(customer, {}).get("events", 0),
+    } for customer, total_usd in sorted(
+        payload.get("totals", {}).items())]
+    return {"present": True, "customers": customers,
+            "seal_seq": seal.get("seq"),
+            "sealed_through_seq": through,
+            "cost_events": payload.get("cost_events", 0),
+            "verified": verified,
+            "verification": verification}
+
+
 def build_state(path: Path, anchors_path: Path | None = None) -> dict:
     """The full dashboard payload, from the store alone."""
     events = load_store_events(path)
@@ -172,6 +219,7 @@ def build_state(path: Path, anchors_path: Path | None = None) -> dict:
         "fleet": query_mod.fleet_status(events, now=time.time()),
         "pending_approvals": query_mod.pending_approvals(events),
         "cost": query_mod.cost_summary(events),
+        "sealed_costs": sealed_costs(events),
         "tree": tree,
         "stream": stream,
         # Hybrid page view-models (fleet graph + beat ribbon + cards):
@@ -346,6 +394,7 @@ def build_overview(path: Path, anchors_path: Path | None = None) -> dict:
         "chain": chain_status(path),
         "anchors": anchor_status(path, anchors_path),
         "head": {"seq": head["seq"], "hash": head["hash"]} if head else None,
+        "sealed_costs": sealed_costs(events),
         "incidents": query_mod.all_incidents(events),
         **query_mod.overview(events, now=time.time()),
     }

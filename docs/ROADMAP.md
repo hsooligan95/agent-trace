@@ -59,21 +59,87 @@ so are the counterarguments, which are listed with the plan.
   reports VERIFIED / DIVERGED / UNVERIFIABLE per decision, plus a
   cross-run equivalence verdict. (`agenttrace replay-verdict`;
   spec: ci/REPLAY_VERDICT_SPEC.md)
+- **Checkpoint verification for Rekor records** — the declared
+  gap above is closed: `--check-rekor` now also verifies the
+  checkpoint (signed tree head) signature against Rekor's
+  published log key, so the full chain — anchor signature, Rekor
+  body binding, RFC 6962 inclusion, log-signed checkpoint —
+  verifies end to end. Verified live against the production
+  swarm anchor's entry (log index 4430772253).
+  (spec: ci/REKOR_CHECKPOINT_SPEC.md) — DIFFERENTIATED: no
+  observability product documents anchored-record verification
+  at all; Sigstore's own clients verify checkpoints, but not as
+  part of an agent-record audit chain.
+- **Security-questionnaire mapper (CAIQ/SIG-style)** — 15 control
+  questions answered from the record's live verified state, each
+  with its evidence pointer; anything the record cannot support
+  is answered NOT EVIDENCED, and a broken chain degrades every
+  answer. (`agenttrace questionnaire`;
+  spec: ci/QUESTIONNAIRE_SPEC.md) — DIFFERENTIATED: no
+  docs-checked observability vendor documents a questionnaire
+  mapper; Vanta/Drata-class tools answer from their own control
+  state, not from a verified agent-action record.
+- **Retention configurator** — retention as a policy event in the
+  record: show/set with the EU AI Act Art. 19 floor comparison,
+  a warning (never a block) below the floor or when shrinking an
+  anchor-covered value, and the bundle's RETENTION.md derived
+  from the same effective value. (`agenttrace retention`;
+  spec: ci/RETENTION_SPEC.md) — DIFFERENTIATED: competitor
+  retention is a mutable, plan-tiered setting; none documents it
+  as a signed, versioned record.
+- **Evidence-pack PDF with auditor signature block** — the pack
+  as a printable PDF (standard-library generator, no new
+  dependency) ending in a signature block with the head hash,
+  anchor reference and verdict printed for cross-checking; a NOT
+  VERIFIED pack is stamped so it cannot look signable.
+  (`agenttrace evidence --format pdf`) — DIFFERENTIATED: the
+  closest peer ships a self-verifying HTML report; no
+  docs-checked vendor ships a signable PDF pack.
+- **Erasure verification report** — every `erasure_receipt` in a
+  record re-verified (chain intact, destroyed key absent by
+  fingerprint, envelopes still undecryptable, counts matching)
+  as a standalone attestation with the method's limits stated.
+  (`agenttrace erase report`) — UNIQUE among the docs-checked
+  set: none documents re-verifying a completed erasure.
+- **Sealed costs in the dashboard** — the overview re-verifies
+  the record's cost seal and shows its per-customer totals; a
+  drifted seal shows SEAL UNVERIFIED, and a record with no seal
+  says so explicitly. — DIFFERENTIATED: cost dashboards are
+  commodity; sealed, re-verified totals bound to the anchored
+  record are documented for none of the checked vendors.
+- **LangChain + CrewAI producers** — callback/step producers
+  writing framework runs into the record with the frameworks' own
+  correlation IDs preserved (CrewAI emits none — one listener,
+  one trace, no invented linkage). (`agenttrace.producers`) —
+  TABLE-STAKES, labelled honestly: every observability vendor
+  ships framework integrations; the differentiation is the
+  record they feed, not the adapters.
+- **Redaction verification report** — the record's redaction
+  claims re-proven after the fact: every stored payload re-run
+  through the capture scrubber (a further firing = incomplete
+  redaction; an unrecorded event that would fire = an un-redacted
+  match, named by seq), recorded pattern classes and match counts
+  checked against the tokens present. Honest limits printed:
+  "no match" means no *known-pattern* match, not a proof no PII
+  exists. (`agenttrace redact-report`) — DIFFERENTIATED:
+  gateways and observability tools document capture-time masking;
+  none documents a verifier for a stored record's claims.
+- **Base-install anchor fallback (bug fix)** — on an install
+  without the `cryptography` package, `setup` and the default
+  `anchor` no longer die with a traceback: with no Ed25519 key
+  present they fall back to HMAC as designed, and an explicitly
+  Ed25519 setup gets the plain-language signing-extra error.
 
 ## Next
 
-Nothing is currently staged here: the December 2026 roadmap above
-is fully built. What the evidence says to want next, honestly
-bounded:
-
+- **PyPI publication.** The package is release-ready (artifacts
+  build, metadata checks pass, a clean-environment install runs
+  the full demo); publishing needs the maintainer's PyPI token —
+  the one step that cannot be automated from here.
 - **Buyer evidence before more mechanism.** The Critic's standing
   verdict — the combination is unowned, the buyer evidence is
   zero — still governs: the hosted evidence vault stays sequenced
   after pilot signal, deliberately not built.
-- **Checkpoint verification for Rekor records.** The one declared
-  cryptographic gap in what shipped: `--check-rekor` verifies
-  inclusion proofs, not the signed tree head against Rekor's
-  published log key.
 
 ## The counterarguments, kept on purpose
 
