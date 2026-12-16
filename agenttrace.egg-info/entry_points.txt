@@ -1,3 +1,0 @@
-[console_scripts]
-agenttrace = agenttrace.cli:main
-agenttrace-run = agenttrace.run:main
