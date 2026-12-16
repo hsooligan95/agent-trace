@@ -1,0 +1,43 @@
+# AgentTrace format conformance kit
+
+Test vectors for the AgentTrace record format, specified in
+[`docs/FORMAT.md`](../docs/FORMAT.md). The vectors are derived from
+a **real record** — the Roth converter run recorded 2026-12-15
+(314 events, 4 traces, 5 Ed25519 anchors) — not from synthetic
+fixtures. The original record was copied, never modified;
+`vectors.json` pins the copy's SHA-256 digests, and the lane proof
+records the original's digest before and after the kit was built.
+
+## Layout
+
+- `store.jsonl`, `anchors.jsonl` — the copied record, byte-identical
+  to the original (digests in `vectors.json`).
+- `witness.jsonl` — a witness log over the copied anchors, produced
+  by `agenttrace.witness.witness_latest`.
+- `vectors.json` — the vector manifest: each vector names a check,
+  its input files, the expected result, and the code that produced
+  the expectation.
+- `negatives/` — the same record with one named tampering each:
+  a bit-flipped payload (seq 10), two reordered events (seq 5/6),
+  a fully rechained rewrite, an anchor whose public key was
+  substituted, and a store truncated to 200 events.
+- `generate_vectors.py` — regenerates the whole kit from any real
+  record directory: `python conformance/generate_vectors.py SRC [KIT]`.
+  Every expected hash is computed by the AgentTrace library from the
+  copied record; nothing is hand-entered.
+
+## Running the checker
+
+```sh
+agenttrace conformance --kit conformance
+# or, from a source checkout:
+PYTHONPATH=. python -m agenttrace.cli conformance --kit conformance
+```
+
+It prints one `PASS`/`FAIL` line per vector and exits 0 only when
+all 16 vectors behave as pinned — golden vectors verify, negative
+vectors fail at the pinned check and seq.
+
+No private keys are in this kit, ever. The Ed25519 vector carries
+only the anchor's public key, which travels in the anchor entry
+itself by design (format spec §4.3).

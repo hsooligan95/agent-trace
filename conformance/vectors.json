@@ -1,0 +1,227 @@
+{
+  "kit": "agenttrace-format-conformance",
+  "format_spec": "docs/FORMAT.md",
+  "source": {
+    "description": "Copy of the Roth converter production-shaped record (314 events, 5 Ed25519 anchors); the original was never modified \u2014 see the lane proof for its sha256 before/after.",
+    "store_sha256": "43aab19a2b76801871b6111a0c6b41545a450943e00bf4daaeec23a671f398fc",
+    "anchors_sha256": "2a161fc1e6f518d0d4fa5256456a580134136997268f473f83b055eb56f83840",
+    "event_count": 314,
+    "anchor_count": 5
+  },
+  "vectors": [
+    {
+      "id": "golden-event-hash-seq-1",
+      "check": "event_hash",
+      "store": "store.jsonl",
+      "seq": 1,
+      "expect": {
+        "hash": "a6e55fa33dfd513cc5abf8b6af19f0c85e41d70b88c796ad170bde0fed4d8f53"
+      },
+      "produced_by": "agenttrace.store.event_hash over the stored event minus its 'hash' field"
+    },
+    {
+      "id": "golden-event-hash-seq-2",
+      "check": "event_hash",
+      "store": "store.jsonl",
+      "seq": 2,
+      "expect": {
+        "hash": "6ef21d954e2186a26774e07b8e52b40fa2f54ffeafc8d41438ef5718250129a2"
+      },
+      "produced_by": "agenttrace.store.event_hash over the stored event minus its 'hash' field"
+    },
+    {
+      "id": "golden-event-hash-seq-100",
+      "check": "event_hash",
+      "store": "store.jsonl",
+      "seq": 100,
+      "expect": {
+        "hash": "71679d25dee49f03b18759bfe1245c16cba92d1b55ac43cdb4304d4a26254652"
+      },
+      "produced_by": "agenttrace.store.event_hash over the stored event minus its 'hash' field"
+    },
+    {
+      "id": "golden-event-hash-seq-314",
+      "check": "event_hash",
+      "store": "store.jsonl",
+      "seq": 314,
+      "expect": {
+        "hash": "991b68f8ef0be4549472feb60864e516fb4a4eb8356f9f4845a4e856cce016b1"
+      },
+      "produced_by": "agenttrace.store.event_hash over the stored event minus its 'hash' field"
+    },
+    {
+      "id": "golden-head",
+      "check": "head",
+      "store": "store.jsonl",
+      "expect": {
+        "event_count": 314,
+        "head": "991b68f8ef0be4549472feb60864e516fb4a4eb8356f9f4845a4e856cce016b1"
+      },
+      "produced_by": "agenttrace.anchor.store_head"
+    },
+    {
+      "id": "golden-chain-verify",
+      "check": "chain_verify",
+      "store": "store.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 314
+      },
+      "produced_by": "agenttrace.store.verify"
+    },
+    {
+      "id": "golden-anchor-log-verify",
+      "check": "anchor_log_verify",
+      "anchors": "anchors.jsonl",
+      "expect": {
+        "ok": true,
+        "anchors_checked": 5
+      },
+      "produced_by": "agenttrace.anchor.verify_anchor_log"
+    },
+    {
+      "id": "golden-anchored-verify",
+      "check": "anchored_verify",
+      "store": "store.jsonl",
+      "anchors": "anchors.jsonl",
+      "expect": {
+        "ok": true
+      },
+      "produced_by": "agenttrace.anchor.verify_against_anchors"
+    },
+    {
+      "id": "golden-merkle-proof-seq-42",
+      "check": "merkle_proof",
+      "store": "store.jsonl",
+      "anchors": "anchors.jsonl",
+      "anchor_index": 5,
+      "seq": 42,
+      "proof": {
+        "leaf_index": 41,
+        "leaf_hash": "081e22988e4f1ae398132b394a44f83784fbc32e9bc4f0e5a2a113f3be6297ac",
+        "siblings": [
+          {
+            "side": "left",
+            "hash": "120283f00ec427eb8925fdc49bc4e60b7dfe3655c08a8e369c81f674b60e8242"
+          },
+          {
+            "side": "right",
+            "hash": "44116ba58a884ca7ddf70b90af844ba14ac5484d71a8892b9c29ac62eeae873f"
+          },
+          {
+            "side": "right",
+            "hash": "3a93430cbd1b9e38536f8542d9058b7ce926f5723a0cd71db85cd5f44aff9569"
+          },
+          {
+            "side": "left",
+            "hash": "b014bd6b24b33abead876d2e61b4ec9e68bb8d29985120bd33d8f4df0544b852"
+          },
+          {
+            "side": "right",
+            "hash": "72343e30bf2822c3f6474f3bc6c1f1375b5fb0fb59b04613fd08c34441791346"
+          },
+          {
+            "side": "left",
+            "hash": "0a4ac1e47ad300717381cf23d4fae2f21007ecec777505c7ecc89395306c8761"
+          },
+          {
+            "side": "right",
+            "hash": "db5e9c7f93e89b9ded44221a73122132a28d5075537095fe48b8b0c106d3b671"
+          },
+          {
+            "side": "right",
+            "hash": "9d63def99656eb00d510facf13355a289f03cb50835f3bfe1f6d04dd3645658a"
+          },
+          {
+            "side": "right",
+            "hash": "00013ecd22e498382732d2d86263fdab48e44c740b6c3e36130a355fd56288cb"
+          }
+        ],
+        "root": "66adc52fb8bdffce9c44ea29ed5cffc5346cdca3335e205cb87a1c4404c625ac",
+        "leaf_count": 314
+      },
+      "expect": {
+        "ok": true,
+        "root": "66adc52fb8bdffce9c44ea29ed5cffc5346cdca3335e205cb87a1c4404c625ac"
+      },
+      "produced_by": "agenttrace.merkle.prove over the store's event hashes; root cross-checked against the last anchor's signed merkle_root"
+    },
+    {
+      "id": "golden-ed25519-anchor-1",
+      "check": "ed25519_anchor_signature",
+      "anchors": "anchors.jsonl",
+      "anchor_index": 1,
+      "public_key": "+GPSXsVShfWqXLHkGP2A8obOP+VTQSpKUZya3HdeKuc=",
+      "expect": {
+        "ok": true,
+        "key_id": "ca63fca17234f85f",
+        "sig_alg": "ed25519"
+      },
+      "produced_by": "agenttrace.anchor._verify_ed25519 over the anchor entry minus 'signature'/'tsa'; key_id is sha256(raw public key bytes)[:16] hex"
+    },
+    {
+      "id": "golden-witness-verify",
+      "check": "witness_verify",
+      "anchors": "anchors.jsonl",
+      "witness": "witness.jsonl",
+      "expect": {
+        "ok": true
+      },
+      "produced_by": "agenttrace.witness.witness_latest + agenttrace.witness.verify_witness"
+    },
+    {
+      "id": "negative-tampered-payload",
+      "check": "chain_verify",
+      "store": "negatives/tampered-payload-store.jsonl",
+      "expect": {
+        "ok": false,
+        "broken_seq": 10,
+        "detail_contains": "hash mismatch"
+      },
+      "produced_by": "one character flipped in seq 10's payload.line of the copied store; agenttrace.store.verify must fail at seq 10"
+    },
+    {
+      "id": "negative-reordered-events",
+      "check": "chain_verify",
+      "store": "negatives/reordered-store.jsonl",
+      "expect": {
+        "ok": false,
+        "broken_seq": 6,
+        "detail_contains": "seq discontinuity"
+      },
+      "produced_by": "store lines for seq 5 and seq 6 swapped; agenttrace.store.verify must fail at position 5, whose line holds seq 6"
+    },
+    {
+      "id": "negative-rechained-store",
+      "check": "anchored_verify",
+      "store": "negatives/rechained-store.jsonl",
+      "anchors": "anchors.jsonl",
+      "expect": {
+        "ok": false,
+        "detail_contains": "no anchor matches"
+      },
+      "produced_by": "seq 10 payload altered and all later hashes recomputed via agenttrace.store.event_hash; the chain verifies, agenttrace.anchor.verify_against_anchors must refuse it"
+    },
+    {
+      "id": "negative-wrong-key-anchor",
+      "check": "anchor_log_verify",
+      "anchors": "negatives/wrong-key-anchors.jsonl",
+      "expect": {
+        "ok": false,
+        "detail_contains": "key_id does not match"
+      },
+      "produced_by": "last anchor's public_key replaced with a fresh Ed25519 public key; agenttrace.anchor.verify_anchor_log must fail on the key_id / public-key fingerprint check"
+    },
+    {
+      "id": "negative-truncated-store",
+      "check": "anchored_verify",
+      "store": "negatives/truncated-store.jsonl",
+      "anchors": "anchors.jsonl",
+      "expect": {
+        "ok": false,
+        "detail_contains": "extends the anchored head by 40"
+      },
+      "produced_by": "store cut to its first 200 events; the prefix chain is intact, so only agenttrace.anchor.verify_against_anchors can (and must) refuse it \u2014 it reports the cut store as an unanchored extension of the seq-160 anchor, because 200 events match no anchor exactly"
+    }
+  ]
+}

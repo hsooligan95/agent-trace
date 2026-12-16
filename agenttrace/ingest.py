@@ -317,11 +317,22 @@ def ingest_drop(path: str | Path, trace_id: str | None = None,
 
 def ingest_drop_into_store(store_path: str | Path, drop_path: str | Path,
                            trace_id: str | None = None,
-                           source: str | None = None) -> tuple[int, int]:
+                           source: str | None = None,
+                           attest_completeness: bool = False) -> tuple[int, int]:
     """Ingest a drop file into a store, idempotently.
 
     Returns (added, skipped): events whose drop_id already exists in
     the store are skipped, so re-ingesting the same file adds 0.
+
+    With ``attest_completeness=True`` the newly added batch is
+    wrapped in a session-scope capture-completeness pair
+    (ci/CAPTURE_COMPLETENESS_SPEC.md): a ``capture_run_started``
+    before the batch and a ``capture_run_finished`` after it whose
+    declared count is the number of events this session actually
+    ingested, so verification can re-derive the count from the
+    record. A re-ingest that adds nothing adds no attestation.
+    The returned counts still describe the drop file's own events,
+    not the two marker events.
     """
     events = ingest_drop(drop_path, trace_id=trace_id, source=source)
     store_path = Path(store_path)
@@ -330,6 +341,23 @@ def ingest_drop_into_store(store_path: str | Path, drop_path: str | Path,
         known = {e["drop_id"] for e in store_mod.load_events(store_path)
                  if e.get("drop_id")}
     fresh = [e for e in events if e["drop_id"] not in known]
-    if fresh:
+    if fresh and attest_completeness:
+        from . import completeness as completeness_mod
+        digest = hashlib.sha256(
+            Path(drop_path).read_bytes()).hexdigest()[:12]
+        session_trace = trace_id or fresh[0]["trace_id"]
+        session_source = source or fresh[0]["source"]
+        run_id = f"ingest-{digest}"
+        started = completeness_mod.started_event(
+            trace_id=session_trace, source=session_source,
+            agent="agenttrace-ingest", run_id=run_id,
+            producer=session_source, scope="session")
+        finished = completeness_mod.finished_event(
+            trace_id=session_trace, source=session_source,
+            agent="agenttrace-ingest", run_id=run_id,
+            producer=session_source, scope="session",
+            expected_event_count=len(fresh))
+        store_mod.append_events(store_path, [started, *fresh, finished])
+    elif fresh:
         store_mod.append_events(store_path, fresh)
     return len(fresh), len(events) - len(fresh)

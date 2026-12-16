@@ -243,6 +243,62 @@ is real; so are the counterarguments, which are listed with the plan.
   the multi-producer verification set above; on its own it is
   a small, exact verifier.
 
+- **Published format spec + conformance kit** — the canonical
+  record / anchor / witness format written from the code as it
+  is (`docs/FORMAT.md`: the canonical form and its exact
+  divergence from RFC 8785, the chain, anchor v1–v3, the Merkle
+  construction, the ordered verification checks, verdicts and
+  exit codes), plus a conformance kit (`conformance/`) whose 16
+  vectors derive from a real 314-event record: golden hashes, the
+  head, a Merkle proof against an anchor's signed root, an
+  Ed25519 anchor vector (public key only), and five negative
+  variants each pinned to the check, seq and failure detail a
+  conforming verifier must produce. `agenttrace conformance`
+  runs the kit; a third party implements against the vectors,
+  not against AgentTrace internals. — DIFFERENTIATED: Tracekit
+  also publishes a spec + kit (the peer shape that set this
+  bar); AgentTrace's vectors are derived from a real
+  production-shaped record rather than constructed fixtures,
+  and the checker runs the live CLI semantics.
+- **Signer-isolation grading, measured and recorded** — anchors
+  can record the signing environment as MEASURED at anchor time
+  (key class/source, key-file permissions, key owner vs the
+  anchoring process, whether the key sits under roots the
+  producing environment can reach), graded by a published
+  rubric and covered by the anchor signature; `verify` surfaces
+  the grade as a recorded measurement. Any producer-reach fact
+  grades `co-located` — the honest grade for a same-user dev
+  setup, and the grade this project's own anchors get.
+  (`agenttrace anchor --signer-isolation`;
+  spec: ci/SIGNER_ISOLATION_SPEC.md) — DIFFERENTIATED:
+  Tracekit records signer isolation as a graded property too;
+  AgentTrace's grade is derived from measurements taken by the
+  anchoring code, never self-declared, with `remote` reserved
+  rather than claimed and the forgery limit stated in the spec.
+- **Capture-completeness attestation** — producers attest runs
+  in the record itself (started / finished with the expected
+  count, gap events on interruption); verification re-derives
+  each attested run's count from the events present and reports
+  completeness separately from integrity: COMPLETE /
+  INCOMPLETE (named runs; exit 3) / NOT ATTESTED (a legacy
+  record verifies exactly as before). An intact-but-incomplete
+  record now says so in those words. (`agenttrace verify`;
+  `ingest --attest-completeness`;
+  spec: ci/CAPTURE_COMPLETENESS_SPEC.md) — DIFFERENTIATED:
+  Tracekit records signed capture-gap events against a tenant
+  run-set registry; AgentTrace's completeness is a verification
+  dimension re-derived from the record itself, with no registry
+  to trust, and absence of attestation is a named state rather
+  than silence.
+
+  Cycle-5 research check (2026-12-15): Tracekit has shipped
+  nothing new since the cycle-4 audit (same repository HEAD,
+  latest release still v1.8.2), and the agent-governance
+  bilateral receipt profile remains prose-only — no published
+  example receipt exists — so verify-receipt's declared gap
+  stands exactly as written. halo-record and Logsiegel are
+  likewise unchanged since the audit.
+
   Also gated and **rejected** this cycle, with evidence: a
   pre-execution policy gate (Tracekit's core — a different
   product axis; AgentTrace records and proves, it does not
@@ -284,13 +340,18 @@ is real; so are the counterarguments, which are listed with the plan.
   signed, hash-chained, witness-cosigned records with
   offline-verifiable bundles — verified hands-on this cycle
   against its published golden bundles — plus a pre-execution
-  policy gate and graded signer isolation that AgentTrace
-  does not have. Logsiegel ships crypto-shredding with
+  policy gate AgentTrace does not have. Its graded signer
+  isolation and published format spec + conformance kit are
+  now matched in AgentTrace's own form (grading measured at
+  anchor time rather than declared; the spec and kit derived
+  from a real record). Logsiegel ships crypto-shredding with
   inclusion receipts. The axis has real peers now.
   The defensible ground is the combination as one runnable,
   verifiable system — RFC 3161, public Rekor anchoring, sealed
   costs, provable erasure, the questionnaire mapper,
-  retention-as-record, and the interop exports — and the pilot
+  retention-as-record, the interop exports, a published format
+  spec + conformance kit, measured signer-isolation grades, and
+  completeness as a verification verdict — and the pilot
   service around it.
 - AWS Assurance (GA, December 2026) auto-collects compliance
   evidence for AWS resources, AgentCore agents included, mapped

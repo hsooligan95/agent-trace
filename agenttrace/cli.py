@@ -7,7 +7,9 @@ no command for a plain-language home screen.
 
 Exit codes: 0 = success (for verify: chain intact); 1 = verification
 failed (broken at the reported seq); 2 = usage or schema error --
-including an unknown schema version, which fails loudly by design.
+including an unknown schema version, which fails loudly by design;
+3 = verify only: chain intact but capture completeness INCOMPLETE
+(ci/CAPTURE_COMPLETENESS_SPEC.md).
 """
 
 from __future__ import annotations
@@ -139,7 +141,9 @@ def cmd_ingest(args) -> int:
         attempted = True
         added, skipped = ingest_mod.ingest_drop_into_store(
             args.store, args.drop, trace_id=args.trace_id,
-            source=args.source)
+            source=args.source,
+            attest_completeness=bool(
+                getattr(args, "attest_completeness", False)))
         print(f"ingested {added} events from drop file ({args.drop})"
               + (f"; {skipped} already in store, skipped" if skipped
                  else ""))
@@ -159,15 +163,43 @@ def cmd_ingest(args) -> int:
     return 0 if result.ok else 1
 
 
+def _completeness_lines(store) -> tuple[list[str], bool]:
+    """Completeness report lines + whether the state is INCOMPLETE.
+
+    Completeness is a separate dimension from integrity
+    (ci/CAPTURE_COMPLETENESS_SPEC.md): a record can be intact but
+    incomplete, and verify says so in those words. Any failure to
+    assess (e.g. an unloadable record) yields no lines -- the chain
+    verdict above already carries that failure.
+    """
+    try:
+        from . import completeness as completeness_mod
+        report = completeness_mod.completeness_for_store(store)
+    except Exception:
+        return [], False
+    return (completeness_mod.render_lines(report),
+            report["state"] == completeness_mod.INCOMPLETE)
+
+
 def cmd_verify(args) -> int:
     result = store_mod.verify(args.store)
+    comp_lines, comp_incomplete = _completeness_lines(args.store)
     if not result.ok:
         print(f"Chain BROKEN at seq {result.broken_seq}: {result.detail} "
               f"({result.count} events in store)")
+        for line in comp_lines:
+            print(line)
         return 1
     print(f"Chain OK — {result.count} events, every hash verified.")
+    for line in comp_lines:
+        print(line)
+    # Exit 3 (documented in the spec): chain intact but capture
+    # INCOMPLETE -- distinct from integrity failure (1), and non-zero
+    # so a declared gap never silently passes. NOT ATTESTED and
+    # COMPLETE keep the historical exit 0.
+    comp_code = 3 if comp_incomplete else 0
     if not args.anchors:
-        return 0
+        return comp_code
     # Strict mode (Red Team F1): the chain alone proves consistency,
     # not provenance -- check the signed head against the anchor log.
     # The HMAC key is optional now: Ed25519 anchors verify with the
@@ -180,7 +212,26 @@ def cmd_verify(args) -> int:
     anchored = anchor_mod.verify_against_anchors(args.store, args.anchors, key)
     if anchored.ok:
         print(f"Anchor OK — {anchored.detail}")
-        return 0
+        block = (anchored.last_good_anchor or {}).get("signer_isolation")
+        if not block:
+            # The matched anchor may predate grading while a LATER
+            # anchor re-anchored the same head with it: surface the
+            # grade from the latest anchor for this store's head.
+            try:
+                _, _, head = anchor_mod.store_head(args.store)
+            except ValueError:
+                head = None
+            if head:
+                for e in reversed(anchor_mod.load_anchor_entries(
+                        args.anchors)):
+                    if e.get("kind") == "anchor" and e.get("head") == head \
+                            and e.get("signer_isolation"):
+                        block = e["signer_isolation"]
+                        break
+        if block:
+            from . import signer_isolation as si_mod
+            print(si_mod.summary_line(block))
+        return comp_code
     if key is None and "needs the signing key" in anchored.detail:
         print(f"anchored verification unavailable: {anchored.detail}",
               file=sys.stderr)
@@ -602,6 +653,21 @@ def cmd_verify_bundle(args) -> int:
             "UNSUPPORTED": 3}[verdict.verdict]
 
 
+def cmd_conformance(args) -> int:
+    from . import conformance as conformance_mod
+    try:
+        result = conformance_mod.run_kit(args.kit)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"cannot run conformance kit at {args.kit}: {exc}",
+              file=sys.stderr)
+        return 2
+    for r in result.results:
+        print(f"{'PASS' if r.ok else 'FAIL'} {r.id} — {r.detail}")
+    print(f"conformance: {result.passed}/{len(result.results)} "
+          "vectors pass")
+    return 0 if result.ok else 1
+
+
 def cmd_access(args) -> int:
     from . import accesslog as accesslog_mod
     entries = accesslog_mod.read_access_log(args.store)
@@ -681,14 +747,23 @@ def cmd_anchor(args) -> int:
             print("cannot anchor: no signing key — run `agenttrace setup` "
                   "or set AGENTTRACE_SIGNING_KEY", file=sys.stderr)
             return 2
+        key_path = None
+        if alg == "ed25519" and config_mod.ed25519_key_path().exists():
+            key_path = config_mod.ed25519_key_path()
         entry = anchor_mod.anchor_store(
             args.store, args.anchors, key, environment=args.environment or "",
-            alg=alg, ed25519_key=ed_key, tsa_url=args.tsa)
+            alg=alg, ed25519_key=ed_key, tsa_url=args.tsa,
+            grade_signer_isolation=bool(getattr(args, "signer_isolation",
+                                                False)),
+            key_path=key_path)
     except ValueError as exc:
         print(f"cannot anchor: {exc}", file=sys.stderr)
         return 2
     print(f"anchored {entry['event_count']} events, head {entry['head'][:16]}... "
           f"signature {entry['signature'][:16]}... ({alg}) -> {args.anchors}")
+    if entry.get("signer_isolation"):
+        from . import signer_isolation as si_mod
+        print(si_mod.summary_line(entry["signer_isolation"]))
     if args.tsa:
         tsa = entry.get("tsa", {})
         if "token" in tsa:
@@ -1028,6 +1103,12 @@ def main(argv: list[str] | None = None) -> int:
                                   "(see INTEGRATION.md)")
     p.add_argument("--trace-id", help="fallback trace ID for loose drop lines")
     p.add_argument("--source", help="fallback source for loose drop lines")
+    p.add_argument("--attest-completeness", action="store_true",
+                   help="drop ingest only: wrap the newly ingested "
+                        "batch in a capture-completeness session "
+                        "attestation (started/finished events whose "
+                        "declared count verification re-derives; "
+                        "see ci/CAPTURE_COMPLETENESS_SPEC.md)")
     p.set_defaults(func=cmd_ingest)
 
     p = sub.add_parser("verify", help="verify a store's hash chain")
@@ -1056,6 +1137,13 @@ def main(argv: list[str] | None = None) -> int:
                         "signature from this TSA (default when flagged: "
                         "FreeTSA) — proves the signature existed at that "
                         "time, independent of anyone's clock")
+    p.add_argument("--signer-isolation", action="store_true",
+                   help="measure the signing environment (key class, "
+                        "key file permissions/owner, key reachability "
+                        "from the producing environment) and record the "
+                        "measurements plus a derived grade in the anchor, "
+                        "inside the signature (see "
+                        "ci/SIGNER_ISOLATION_SPEC.md)")
     p.set_defaults(func=cmd_anchor)
 
     p = sub.add_parser("witness", help="record the latest anchor's digest "
@@ -1384,6 +1472,18 @@ def main(argv: list[str] | None = None) -> int:
                                    "(default: the path saved by "
                                    "`agenttrace setup`)")
     p.set_defaults(func=cmd_verify_bundle)
+
+    p = sub.add_parser("conformance", help="run the format "
+                                           "conformance kit "
+                                           "(docs/FORMAT.md): golden "
+                                           "vectors from a real record "
+                                           "plus pinned tamper "
+                                           "negatives, per-vector "
+                                           "PASS/FAIL")
+    p.add_argument("--kit", default="conformance",
+                   help="kit directory holding vectors.json "
+                        "(default: ./conformance)")
+    p.set_defaults(func=cmd_conformance)
 
     p = sub.add_parser("query", help="query events in a store")
     p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")

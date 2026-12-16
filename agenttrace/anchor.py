@@ -333,13 +333,23 @@ def verify_anchor_log(path: str | Path, key: str | None = None) -> AnchorResult:
 def anchor_store(store_path: str | Path, anchors_path: str | Path,
                  key: str | None = None, *, environment: str = "",
                  alg: str = "hmac", ed25519_key=None,
-                 tsa_url: str | None = None) -> dict:
+                 tsa_url: str | None = None,
+                 grade_signer_isolation: bool = False,
+                 key_path: str | Path | None = None) -> dict:
     """Sign the store's current head and append it to the anchor log.
 
     alg="hmac" (default) signs with the shared secret `key`, exactly
     as before. alg="ed25519" signs with `ed25519_key` (a private key
     object from generate/load_ed25519_key) and writes a version 3
     entry carrying the public key, verifiable by anyone.
+
+    grade_signer_isolation=True (opt-in; default off so existing
+    callers produce byte-identical entries) measures the signing
+    environment at anchor time and records it in the entry's
+    `signer_isolation` field BEFORE signing, so the signature
+    covers the recorded grade. `key_path` names the key file the
+    material was loaded from, when there is one. See
+    ci/SIGNER_ISOLATION_SPEC.md.
 
     Refuses to anchor on top of a log that does not itself verify:
     extending a tampered log would launder the tampering.
@@ -380,6 +390,27 @@ def anchor_store(store_path: str | Path, anchors_path: str | Path,
         entry["trace_id"] = trace_ids[0]
     else:
         entry["trace_ids"] = trace_ids
+    if grade_signer_isolation:
+        from . import signer_isolation as si_mod
+        if alg == "ed25519":
+            si_class = "ed25519-private-key-file"
+            si_source = "file" if key_path else "injected-object"
+        else:
+            si_class = "hmac-shared-secret"
+            if key_path:
+                si_source = "file"
+            elif os.environ.get(ENV_VAR):
+                si_source = "env"
+                key_path = None
+            else:
+                # key_from_env()'s file fallback is the only other
+                # way an HMAC key reaches this function.
+                from . import config as config_mod
+                saved = config_mod.key_path()
+                si_source = "file" if saved.exists() else "unknown"
+                key_path = saved if saved.exists() else None
+        entry["signer_isolation"] = si_mod.build_block(
+            si_class, si_source, key_path)
     entry["signature"] = (_sign(key, _signature_payload(entry))
                           if alg == "hmac"
                           else _sign_ed25519(ed25519_key, _signature_payload(entry)))

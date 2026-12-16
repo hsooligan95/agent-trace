@@ -201,10 +201,16 @@ A record that passes all three checks proves:
 It does **not** prove:
 
 - **Completeness.** Verification covers what is in the record. A run
-  that emitted no events leaves nothing to check. Whether capture
-  covers everything that matters is a question about how the system
-  was instrumented — ask what is wrapped, what emits, and what is
-  known not to be captured. Honest deployments declare their gaps.
+  that emitted no events leaves nothing to check. `verify` reports
+  completeness as its own verdict, separate from integrity: runs
+  whose producers attested their expected counts are re-counted from
+  the events actually present and report COMPLETE or INCOMPLETE
+  (exit 3); a record with no attestations reports NOT ATTESTED,
+  which is a statement about the record, not a pass. Whether capture
+  covers everything that matters is still a question about how the
+  system was instrumented — ask what is wrapped, what emits, and
+  what is known not to be captured. Honest deployments declare
+  their gaps.
 - **Truth of the contents.** The record proves an event was recorded
   as written. A producer that records false events produces a
   verifiably intact record of false events. Decision records carry
@@ -214,7 +220,12 @@ It does **not** prove:
   question to ask.
 - **Identity beyond key custody.** A signature proves the holder of
   the private key signed. Who holds the key, and how it is stored,
-  is the operator's key-management story — ask for it.
+  is the operator's key-management story — ask for it. Anchors can
+  carry a signer-isolation grade measured at anchor time (key
+  class, permissions, ownership, producer-reachability); a
+  same-user deployment grades `co-located`, and the grade attests
+  the environment as measured, not that the measurement was
+  unforgeable by the process that took it.
 - **That secrets never leaked.** Payloads are scrubbed for known
   secret/PII patterns before storage, and each scrub is recorded on
   the event. Pattern-based scrubbing misses novel shapes; it reduces
@@ -231,3 +242,7 @@ It does **not** prove:
 4. What produces events, and what is known not to be captured?
 5. Who holds the signing keys, and what happens on key rotation or
    loss?
+6. Do the anchors carry signer-isolation grades, and what grade
+   does this deployment honestly get?
+7. Which producers attest capture completeness, and does `verify`
+   report COMPLETE — or NOT ATTESTED?

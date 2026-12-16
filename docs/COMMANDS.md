@@ -24,6 +24,7 @@ Conventions used below:
 | 0 | Success. For `verify`: the chain is intact (and, with anchors, the head is anchored). For `diff`: the traces are behaviorally identical. |
 | 1 | Verification failed (broken at the reported `seq`), an anchor or witness check failed, or `diff` found divergences. |
 | 2 | Usage or schema error — including an unknown `schema_version`, which fails loudly by design, and "no store given and none saved". |
+| 3 | For `verify`: the chain is intact but capture is INCOMPLETE — attested runs with declared gaps or re-derived count mismatches. Integrity failure (1) takes precedence; the completeness line prints either way. |
 | 130 | Cancelled (Ctrl-C or closed input). |
 
 A typo'd command gets a suggestion instead of only usage text:
@@ -179,6 +180,7 @@ verifies the store afterwards. Passing no artifact is a usage error
 | `--drop` | Generic drop JSONL from any project (see [../INTEGRATION.md](../INTEGRATION.md)) |
 | `--trace-id` | Fallback trace ID for loose drop lines |
 | `--source` | Fallback source for loose drop lines |
+| `--attest-completeness` | Drop ingest only: wrap the session in capture-completeness attestation events (run started/finished with the re-derivable expected count), so `verify` can report the run COMPLETE. Idempotent on re-ingest — a session already attested is not attested twice. |
 
 Drop ingest is idempotent: every drop event carries a `drop_id`, and
 lines already in the store are skipped and reported.
@@ -220,6 +222,29 @@ An empty store whose anchors record signed events fails as deleted
 history; an empty store with no anchors verifies as "record is empty
 — no events yet, nothing anchored".
 
+`verify` always prints a second, separate verdict — **completeness**,
+which is not integrity. Producers can attest a run's expected event
+count in the record itself (`capture_run_started` /
+`capture_run_finished` / `capture_gap` events; see `ingest
+--attest-completeness`); verification re-derives each attested run's
+count from the events actually present between its markers, never
+from the attestation's claim:
+
+```
+Completeness: COMPLETE — 2 attested run(s), counts re-derived, no gaps
+Completeness: INCOMPLETE — run 'nightly-7': declared capture gap after seq 41 …
+Completeness: NOT ATTESTED — no capture-completeness events in this record
+```
+
+COMPLETE and NOT ATTESTED exit 0 (a legacy record with no
+attestations verifies exactly as before — NOT ATTESTED is a
+statement about the record, not a pass and not a failure);
+INCOMPLETE exits 3, so a chain can be intact but incomplete and
+automation can tell that from tampering. When the store's latest
+anchor carries a signer-isolation grade, `verify` also prints it —
+as a recorded measurement of the signing environment, not a
+verdict on the record (see `anchor --signer-isolation`).
+
 ## anchor — sign the current head
 
 ```bash
@@ -235,6 +260,7 @@ itself verify.
 |---|---|
 | `--environment` | Where this anchor was taken (`ci`, `local`, …). |
 | `--alg` | `auto` (default): Ed25519 when its key exists, else HMAC. `ed25519` requires the keypair (run `setup` to create one). `hmac` uses the shared secret. |
+| `--signer-isolation` | Measure the signing environment at anchor time — key class/source, key-file permissions, key owner vs the anchoring process's user, whether the key sits under roots the producing environment can reach — grade it by the published rubric in `ci/SIGNER_ISOLATION_SPEC.md`, and record the measurement + grade in the anchor entry, inside the signed payload. Grades: `co-located` (any producer-reach fact holds — the honest grade for a same-user dev setup), `separated-user`, `remote` (reserved; no current code path produces it), `unknown` (unmeasurable — never upgraded). Opt-in: without the flag, anchors are byte-identical to before. |
 | `--tsa [URL]` | Also get an RFC 3161 trusted timestamp for the signature from a Time Stamping Authority (bare `--tsa`: FreeTSA). The token proves the signature existed at that time, independent of anyone's clock. It is stored on the entry outside the signed payload — it is self-authenticating, because the TSA signed the imprint of the signature itself. A failed request is recorded on the entry and never blocks the anchor. Every anchor also commits a **Merkle root** over the event hashes (used by `prove`). |
 
 Success output:
@@ -772,6 +798,25 @@ JSON trust file). Without a pinned key the verdict is UNVERIFIED,
 never VERIFIED. It proves inclusion of one entry in a signed
 tree — nothing about the entry's truth or the log's completeness
 (spec: [../ci/LOGSIEGEL_RECEIPT_SPEC.md](../ci/LOGSIEGEL_RECEIPT_SPEC.md)).
+
+## conformance — run the published conformance kit
+
+```bash
+agenttrace conformance [--kit DIR]
+```
+
+Runs the conformance kit in `conformance/` (the format spec is
+`docs/FORMAT.md`): 16 vectors whose golden expectations derive from
+a real 314-event record — event hashes, the head hash, a Merkle
+inclusion proof checked against the anchor's signed root, an
+Ed25519 anchor vector (public key only) — plus five negative
+variants (bit-flipped payload, reordered events, rechained store,
+wrong-key anchor, truncated store), each pinned to the exact check,
+seq, and failure detail a conforming verifier must produce. Prints
+per-vector PASS/FAIL; exit 0 only when every vector reproduces.
+A third party implementing the format runs the same kit against
+their own implementation's outputs — the vectors are data, not
+AgentTrace internals.
 
 ## Framework producers — LangChain, CrewAI and MCP (library)
 
