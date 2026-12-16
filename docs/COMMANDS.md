@@ -159,7 +159,7 @@ demo): `python -m dashboard.server --store <store.jsonl>` and
 
 ```bash
 agenttrace ingest --store PATH [--canary F] [--gate F] [--blastradius F]
-                  [--ledger F] [--factoryfloor F] [--chaos F]
+                  [--ledger F] [--factoryfloor F] [--chaos F] [--mcp F]
                   [--drop F] [--trace-id ID] [--source NAME]
 ```
 
@@ -175,6 +175,7 @@ verifies the store afterwards. Passing no artifact is a usage error
 | `--ledger` | agent-ledger OTLP JSON export |
 | `--factoryfloor` | factory-floor-agent trace JSONL |
 | `--chaos` | agent-chaos report JSON |
+| `--mcp` | MCP (Model Context Protocol) session transcript: JSON-RPC messages, one per line or a JSON array; each `tools/call` request/response pair becomes one event (unanswered calls are recorded as `no_response` at the end) |
 | `--drop` | Generic drop JSONL from any project (see [../INTEGRATION.md](../INTEGRATION.md)) |
 | `--trace-id` | Fallback trace ID for loose drop lines |
 | `--source` | Fallback source for loose drop lines |
@@ -651,7 +652,76 @@ proof that no PII of any shape exists. Verdicts: VERIFIED /
 FAILED / NO REDACTIONS RECORDED (a plain statement, not a pass).
 Exit 0 = VERIFIED or NO REDACTIONS RECORDED, 1 = FAILED.
 
-## Framework producers — LangChain and CrewAI (library)
+## export-otel — the record as OpenTelemetry spans
+
+```bash
+agenttrace export-otel [--store S] [--anchors A] [--out FILE]
+```
+
+Exports the record as OTLP/JSON (`ExportTraceServiceRequest`) using
+the OpenTelemetry GenAI semantic conventions (v0.1.0 — still
+Development status upstream; the names are pinned to that release).
+One root span per trace (`invoke_agent <agent>`), one child span per
+event (`execute_tool <tool>` for tool calls). Every span carries its
+event's `agenttrace.seq` / `agenttrace.hash` / `agenttrace.prev_hash`,
+so the exported graph is itself checkable, and every root carries
+`agenttrace.verified` from a live chain verification — a broken
+record exports with `verified=false`, never true. Span IDs are
+derived deterministically from the trace ID and seq, so re-exporting
+the same record produces byte-identical output. Exit 0 when the
+record verifies, 1 when it does not.
+
+## export-siem — the anchors as SIEM security events
+
+```bash
+agenttrace export-siem [--store S] [--anchors A]
+                       [--format cef|hec] [--out FILE] [--webhook URL]
+```
+
+One security event per anchor in the anchor log, in ArcSight CEF or
+Splunk HEC form (spec: [../ci/SIEM_EXPORT_SPEC.md](../ci/SIEM_EXPORT_SPEC.md)).
+Each event carries the head hash, key ID, event count and the
+**live verification verdict** for that anchor (chain + anchor-log
+signatures + anchored-prefix head, re-checked at export). A failed
+anchor exports as FAILED (CEF severity 9) — it is never dropped and
+never marked OK. `--webhook` additionally POSTs the events as HEC
+JSON to the given URL. Exit 0 when every anchor verifies, 1 when
+any is FAILED, 2 on a webhook/transport failure.
+
+## attestation — an in-toto attestation of the verification
+
+```bash
+agenttrace attestation [--store S] [--anchors A] [--dsse] [--out FILE]
+```
+
+Exports an [in-toto](https://in-toto.io) Statement v1 whose subject
+is the record (digest = the head hash) and whose predicate is the
+live verification verdict: chain OK or broken, event count, the
+latest anchor and its Merkle root (spec:
+[../ci/INTOTO_SPEC.md](../ci/INTOTO_SPEC.md)). A broken record
+produces a statement saying so — the predicate never claims what
+verification did not return. `--dsse` wraps the statement in a DSSE
+envelope signed with the record's Ed25519 key (PAE encoding, key ID
+= the anchor key fingerprint). There is deliberately no
+shared-secret fallback: without the Ed25519 key the statement is
+exported unsigned and labelled so. Exit 0 when the chain verifies.
+
+## access — who touched the evidence
+
+```bash
+agenttrace access [--store S]
+```
+
+Whenever `evidence`, `bundle` or `questionnaire` writes an artifact
+to a file, a receipt is appended to the record's **access log**
+(`<store>.access.jsonl`): a hash-chained sidecar naming the actor,
+the action, the artifact and its SHA-256, and the store head the
+artifact was generated from. `access` lists the receipts and
+verifies the access log's own chain — an edited or deleted receipt
+fails verification, naming the seq. (A record with no access log
+verifies as "no access log": absence is not corruption.)
+
+## Framework producers — LangChain, CrewAI and MCP (library)
 
 Not CLI subcommands: importable producers that write framework
 runs into a store as they happen.
@@ -664,6 +734,12 @@ handler = AgentTraceCallbackHandler(store_path="record.jsonl")
 from agenttrace.producers.crewai import AgentTraceCrewListener
 listener = AgentTraceCrewListener(store_path="record.jsonl")
 # pass listener.step_callback / listener.task_callback to your crew
+
+from agenttrace.producers.mcp import MCPRecorder
+recorder = MCPRecorder(store_path="record.jsonl")
+# feed every JSON-RPC message through recorder.handle(msg);
+# recorder.close() records any unanswered tools/call as no_response.
+# Or ingest a saved transcript: `agenttrace ingest --mcp FILE`.
 ```
 
 The LangChain handler implements the callback interface
@@ -671,12 +747,18 @@ The LangChain handler implements the callback interface
 the framework's own run/parent IDs as the trace correlation. The
 CrewAI listener fits its step/task callback points and preserves
 the fields CrewAI emits; CrewAI callbacks carry no run IDs, so one
-listener instance is one trace — no linkage is invented. Both
-modules import cleanly with the frameworks absent (lazy/defensive
-imports) — the events they emit are ordinary AgentTrace events,
-verified by the same chain as every other producer. Framework
-integrations are table stakes for adoption; what they feed is
-the differentiated part.
+listener instance is one trace — no linkage is invented. The MCP
+recorder is pure dict processing (no MCP SDK): it pairs `tools/call`
+requests with their responses by JSON-RPC id, captures the
+`initialize` handshake identities, and preserves a `_meta`
+traceparent (SEP-414) when the client sends one — its trace ID
+becomes the event's trace ID. Tool arguments and results pass
+through the same capture redaction as every other producer. All
+three modules import cleanly with the frameworks absent
+(lazy/defensive imports) — the events they emit are ordinary
+AgentTrace events, verified by the same chain as every other
+producer. Framework integrations are table stakes for adoption;
+what they feed is the differentiated part.
 
 ## Companion entry point: agenttrace-run
 

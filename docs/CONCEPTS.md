@@ -193,6 +193,9 @@ Each layer catches the forgery the previous layer cannot.
 | Erasure receipt | The named subject's per-subject key was destroyed at that point in the chain, so that subject's encrypted payloads are unrecoverable while the chain still verifies. | Erasure of plaintext-captured events, event metadata, keyring backups, or copies made before the erasure. The receipt counts only encrypted events. |
 | Questionnaire answer | The record's live state supports this control claim, derived at generation time with the evidence pointer named. An unsupported claim is printed NOT EVIDENCED, not smoothed over. | Anything the record does not contain — completeness is still a capture question. |
 | Retention policy event | The operator declared this retention period at this position in the chain (signed at the next anchor), and the effective value folds every later policy change. | That the operator actually deletes on schedule — retention enforcement is an operator duty; the record proves the declaration, not the deletion. |
+| OTel / SIEM export | The exported spans/events faithfully carry the record's hashes and the verification verdict computed at export time; an anchor that fails verification exports as FAILED. | That the receiving stack preserves them — once exported, the spans are ordinary telemetry again; the record remains the evidence. |
+| in-toto attestation | The signer attested, at the stated time, that this record head produced this verification verdict — checkable with standard DSSE/in-toto tooling. | Anything beyond the verdict: the predicate reports the check, it does not re-make the record true. |
+| Access receipt | This actor generated this artifact (named, with its SHA-256) from this store head at this time, in a chain whose edits are detectable. | That the artifact was delivered, read, or acted on — the log covers generation, not distribution. |
 
 ## Words used precisely
 

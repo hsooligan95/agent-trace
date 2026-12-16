@@ -7,9 +7,11 @@ and halo-record, plus a primary-source read of the rules buyers are
 actually assessed against (EU AI Act Art. 12/19, NIST SP 800-53 AU
 family, NIST AI RMF, SOC 2 CC7). The honest headline: the observability
 incumbents document **no** audit-axis cryptography at all — their
-"audit logs" are admin-plane records — and the one open-source peer on
-this axis (halo-record) is a library, not a product. The gap is real;
-so are the counterarguments, which are listed with the plan.
+"audit logs" are admin-plane records. Open-source peers on this axis
+exist and are named honestly in the README (halo-record, a library;
+Tracekit, a 2026 tamper-evident auditor) — the defensible claim was
+never "only", it is the combination as one runnable system. The gap
+is real; so are the counterarguments, which are listed with the plan.
 
 ## Shipped (December 2026)
 
@@ -129,6 +131,56 @@ so are the counterarguments, which are listed with the plan.
   `anchor` no longer die with a traceback: with no Ed25519 key
   present they fall back to HMAC as designed, and an explicitly
   Ed25519 setup gets the plain-language signing-extra error.
+- **MCP tool-call producer** — Model Context Protocol sessions
+  recorded as they happen: `tools/call` request/response pairs
+  become record events (unanswered calls recorded as
+  `no_response`), the `initialize` handshake identities are
+  captured, and a `_meta` traceparent (SEP-414) is preserved.
+  Pure dict processing — no MCP SDK. (`agenttrace.producers.mcp`,
+  `agenttrace ingest --mcp`) — DIFFERENTIATED: the MCP spec has
+  no native audit record (its own issue tracker asks for signed,
+  immutable audit trails — modelcontextprotocol #178 — and MCP
+  server SDKs field requests for audit logging hooks, csharp-sdk
+  #359); nobody ships the signed-record answer.
+- **OpenTelemetry GenAI exporter** — the record as OTLP/JSON
+  spans for the observability stack a team already runs: one
+  `invoke_agent` root per trace, `execute_tool` children, every
+  span carrying its chain hash, the roots carrying the live
+  verification verdict and the covering anchor. GenAI semantic
+  conventions pinned at v0.1.0 (still Development upstream).
+  (`agenttrace export-otel`) — DIFFERENTIATED: span export is
+  commodity; spans that carry their own chain hashes and a
+  verification verdict — a broken record exports
+  `verified=false` — are documented for none of the checked
+  vendors.
+- **SIEM export of verified anchor events** — the anchors as
+  ArcSight CEF or Splunk HEC security events (file or webhook),
+  each carrying the live verification verdict for that anchor;
+  a failed anchor exports as FAILED, never dropped, never OK.
+  (`agenttrace export-siem`; spec: ci/SIEM_EXPORT_SPEC.md) —
+  DIFFERENTIATED: SIEMs consume every vendor's logs; none of the
+  checked vendors documents anchor events whose verdict was
+  re-derived at export from the signed record.
+- **in-toto attestation export** — the verification itself as an
+  in-toto Statement v1 (subject = the record head, predicate =
+  the live verdict with the latest anchor and its Merkle root),
+  optionally DSSE-signed with the record's Ed25519 key — no
+  shared-secret fallback; an unsigned statement is labelled
+  unsigned. (`agenttrace attestation`; spec:
+  ci/INTOTO_SPEC.md) — DIFFERENTIATED: the verdict becomes a
+  standard supply-chain artifact, checkable with DSSE/in-toto
+  tooling; no checked vendor documents attesting its audit
+  verdict in this form.
+- **Evidence-access receipts** — generating an evidence pack,
+  bundle or questionnaire appends a receipt to a hash-chained
+  access log beside the record: actor, action, the artifact and
+  its SHA-256, and the store head it was generated from. The
+  access log's own chain verifies (or names the edited seq).
+  (`agenttrace access`) — DIFFERENTIATED: Langfuse shipped
+  read-access audit logs for its platform (2026-11); a
+  tamper-evident access log for the evidence artifacts
+  themselves, verifiable offline from the files alone, is
+  documented for none of the checked vendors.
 
 ## Next
 
@@ -154,6 +206,17 @@ so are the counterarguments, which are listed with the plan.
   evidence: practitioners ask for exportable evidence, retention,
   replay and cost — outcomes, not mechanisms. The product sells
   outcomes; the cryptography is how it keeps the promise.
-- halo-record exists and is good. The defensible ground is the
-  combination as one runnable, verifiable system — and the pilot
+- halo-record exists and is good, and Tracekit (2026) claims
+  signed, hash-chained, witness-cosigned records with
+  offline-verifiable bundles — the axis has real peers now.
+  The defensible ground is the combination as one runnable,
+  verifiable system — RFC 3161, public Rekor anchoring, sealed
+  costs, provable erasure, the questionnaire mapper,
+  retention-as-record, and the interop exports — and the pilot
   service around it.
+- AWS Assurance (GA, December 2026) auto-collects compliance
+  evidence for AWS resources, AgentCore agents included, mapped
+  to 4,000+ controls. For an AWS-only shop that is a real
+  alternative for evidence *collection*. It does not claim the
+  run record itself is tamper-evident or verifiable off-AWS,
+  offline, by a third party — that remains the wedge.

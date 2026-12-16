@@ -1,7 +1,8 @@
 """AgentTrace CLI: setup / integrate / demo / dashboard / ingest / verify / anchor /
 witness / query / render / replay / diff / evidence / bundle / prove /
 coverage / policy / approve / provenance / cost / erase /
-replay-verdict / questionnaire / retention / redact-report. Run with
+replay-verdict / questionnaire / retention / redact-report /
+export-otel / export-siem / attestation / access. Run with
 no command for a plain-language home screen.
 
 Exit codes: 0 = success (for verify: chain intact); 1 = verification
@@ -40,7 +41,8 @@ COMMANDS = ("setup", "integrate", "demo", "dashboard", "verify", "anchor",
             "witness", "ingest", "query", "render", "replay", "diff",
             "evidence", "bundle", "prove", "coverage", "policy",
             "approve", "provenance", "cost", "erase", "replay-verdict",
-            "questionnaire", "retention", "redact-report")
+            "questionnaire", "retention", "redact-report", "export-otel",
+            "export-siem", "attestation", "access")
 
 
 class FriendlyParser(argparse.ArgumentParser):
@@ -109,9 +111,29 @@ def cmd_integrate(args) -> int:
         source=args.source, run_command=args.command)
 
 
+def _record_access(store, action, artifact) -> None:
+    """Best-effort evidence-access receipt: generating an assessor
+    artifact appends a hash-chained receipt naming the artifact and
+    the store head it was taken from. A receipt failure must never
+    break the artifact itself, so every error is swallowed here."""
+    try:
+        from . import accesslog as accesslog_mod
+        accesslog_mod.record_access(store, action=action,
+                                    artifact_path=artifact)
+    except Exception:
+        pass
+
+
 def cmd_ingest(args) -> int:
     total = 0
     attempted = False
+    if getattr(args, "mcp", None):
+        attempted = True
+        from .producers import mcp as mcp_mod
+        events = mcp_mod.ingest_mcp_transcript(args.store, args.mcp)
+        print(f"ingested {len(events)} events from MCP transcript "
+              f"({args.mcp})")
+        total += len(events)
     if getattr(args, "drop", None):
         attempted = True
         added, skipped = ingest_mod.ingest_drop_into_store(
@@ -190,6 +212,7 @@ def cmd_evidence(args) -> int:
         data = pdf_mod.render_pdf(report)
         if args.out:
             Path(args.out).write_bytes(data)
+            _record_access(args.store, "evidence", args.out)
             print(f"evidence pack (PDF) written to {args.out}")
         else:
             sys.stdout.buffer.write(data)
@@ -210,6 +233,7 @@ def cmd_evidence(args) -> int:
         pack = evidence_mod.render_markdown(report)
     if args.out:
         Path(args.out).write_text(pack)
+        _record_access(args.store, "evidence", args.out)
         print(f"evidence pack written to {args.out}")
     else:
         print(pack, end="")
@@ -379,6 +403,7 @@ def cmd_bundle(args) -> int:
         args.witness = _witness_default(args.anchors)
     report = evidence_mod.build_bundle(args.store, args.anchors,
                                        args.witness, args.out)
+    _record_access(args.store, "bundle", args.out)
     ok = evidence_mod.verified(report)
     print(f"bundle written to {args.out} "
           f"(verdict: {'VERIFIED' if ok else 'NOT VERIFIED'})")
@@ -398,6 +423,7 @@ def cmd_questionnaire(args) -> int:
         text = questionnaire_mod.render_markdown(q)
     if args.out:
         Path(args.out).write_text(text)
+        _record_access(args.store, "questionnaire", args.out)
         print(f"questionnaire written to {args.out}")
     else:
         print(text, end="")
@@ -425,6 +451,83 @@ def cmd_redact_report(args) -> int:
           file=sys.stderr)
     return 0 if report["verdict"] in ("VERIFIED",
                                       "NO REDACTIONS RECORDED") else 1
+
+
+def cmd_export_otel(args) -> int:
+    import json as _json
+    from . import otel as otel_mod
+    if args.out:
+        summary = otel_mod.write_otel(args.store, args.out,
+                                      anchors=args.anchors)
+        print(f"OTLP export written to {args.out}")
+    else:
+        doc = otel_mod.export_otel(args.store, anchors=args.anchors)
+        print(_json.dumps(doc, indent=2, sort_keys=True))
+        spans = doc["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        summary = {"traces": len({s["traceId"] for s in spans}),
+                   "spans": len(spans),
+                   "verified": store_mod.verify(args.store).ok}
+    print(f"otel export: {summary['spans']} spans across "
+          f"{summary['traces']} trace(s), record "
+          f"{'VERIFIED' if summary['verified'] else 'NOT VERIFIED'}",
+          file=sys.stderr)
+    return 0 if summary["verified"] else 1
+
+
+def cmd_export_siem(args) -> int:
+    from . import siem as siem_mod
+    try:
+        summary = siem_mod.export_siem(args.store, args.anchors,
+                                       args.format, out=args.out,
+                                       webhook=args.webhook)
+    except RuntimeError as exc:
+        print(f"siem export failed: {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        print(f"SIEM export ({args.format}) written to {args.out}")
+    else:
+        for line in summary.get("lines", []):
+            print(line)
+    v = summary["verdicts"]
+    print(f"siem export: {summary['exported']} anchor event(s), "
+          f"{v.get('OK', 0)} OK, {v.get('FAILED', 0)} FAILED",
+          file=sys.stderr)
+    return 0 if not v.get("FAILED") else 1
+
+
+def cmd_attestation(args) -> int:
+    import json as _json
+    from . import intoto as intoto_mod
+    try:
+        summary = intoto_mod.export_attestation(
+            args.store, args.out, dsse=args.dsse, anchors=args.anchors)
+    except ValueError as exc:
+        print(f"attestation export failed: {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        print(f"attestation written to {args.out}")
+    else:
+        print(_json.dumps(summary["document"], indent=2,
+                          sort_keys=True))
+    print(f"attestation: chain "
+          f"{'OK' if summary['chain_ok'] else 'BROKEN'} "
+          f"({summary['event_count']} events, head "
+          f"{summary['head'][:16]}…, "
+          f"{'DSSE-signed, key ' + str(summary['key_id']) if summary['signed'] else 'unsigned statement'})",
+          file=sys.stderr)
+    return 0 if summary["chain_ok"] else 1
+
+
+def cmd_access(args) -> int:
+    from . import accesslog as accesslog_mod
+    entries = accesslog_mod.read_access_log(args.store)
+    for e in entries:
+        print(f"seq {e['seq']}  {e['ts']}  {e['actor']}  "
+              f"{e['action']}  {e['artifact'] or '-'}  "
+              f"store head {str(e['store_head'])[:16]}…")
+    ok, detail = accesslog_mod.verify_access_log(args.store)
+    print(f"access log: {detail}", file=sys.stderr)
+    return 0 if ok else 1
 
 
 def cmd_retention(args) -> int:
@@ -833,6 +936,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ledger", help="agent-ledger OTLP JSON export")
     p.add_argument("--factoryfloor", help="factory-floor-agent trace JSONL")
     p.add_argument("--chaos", help="agent-chaos report JSON")
+    p.add_argument("--mcp", help="MCP (Model Context Protocol) session "
+                                 "transcript: JSON-RPC messages, one per "
+                                 "line or a JSON array; tools/call pairs "
+                                 "become signed-record events")
     p.add_argument("--drop", help="generic drop JSONL from any project "
                                   "(see INTEGRATION.md)")
     p.add_argument("--trace-id", help="fallback trace ID for loose drop lines")
@@ -1030,6 +1137,66 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", help="write the report here (default: stdout)")
     p.set_defaults(func=cmd_redact_report)
 
+    p = sub.add_parser("export-otel", help="export the record as "
+                                           "OpenTelemetry spans (OTLP "
+                                           "JSON, GenAI semantic "
+                                           "conventions) for the "
+                                           "observability stack you "
+                                           "already run; every span "
+                                           "carries its chain hash and "
+                                           "the record's verdict")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors", help="anchor log whose covering anchors "
+                                     "are cited on the root spans "
+                                     "(default: the path saved by setup)")
+    p.add_argument("--out", help="write the OTLP JSON here (default: stdout)")
+    p.set_defaults(func=cmd_export_otel)
+
+    p = sub.add_parser("export-siem", help="export the record's anchors "
+                                           "as SIEM security events "
+                                           "(CEF or Splunk HEC), each "
+                                           "carrying the live "
+                                           "verification verdict — a "
+                                           "failed anchor exports as "
+                                           "FAILED, never OK")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors", help="anchor log to export "
+                                     "(default: the path saved by setup)")
+    p.add_argument("--format", choices=("cef", "hec"), default="cef",
+                   help="cef: ArcSight CEF lines. hec: Splunk HEC "
+                        "event JSON, one per line")
+    p.add_argument("--out", help="write the export here (default: stdout)")
+    p.add_argument("--webhook", help="also POST the events (HEC JSON) "
+                                     "to this URL")
+    p.set_defaults(func=cmd_export_siem)
+
+    p = sub.add_parser("attestation", help="export an in-toto "
+                                           "attestation of the record's "
+                                           "verification: the subject is "
+                                           "the record head, the "
+                                           "predicate is the live "
+                                           "verdict; --dsse signs it "
+                                           "in a DSSE envelope with "
+                                           "the record's Ed25519 key")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--anchors", help="anchor log whose latest anchor is "
+                                     "cited in the predicate "
+                                     "(default: the path saved by setup)")
+    p.add_argument("--dsse", action="store_true",
+                   help="wrap the statement in a signed DSSE envelope "
+                        "(needs the record's Ed25519 key; never falls "
+                        "back to the shared-secret key)")
+    p.add_argument("--out", help="write the attestation here (default: stdout)")
+    p.set_defaults(func=cmd_attestation)
+
+    p = sub.add_parser("access", help="show the record's evidence-access "
+                                      "log: who generated which "
+                                      "assessor artifact, when, from "
+                                      "which store head — itself a "
+                                      "hash-chained, verifiable log")
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.set_defaults(func=cmd_access)
+
     p = sub.add_parser("prove", help="prove ONE event is in the signed "
                                      "record — without disclosing the "
                                      "rest (Merkle inclusion proof)")
@@ -1162,7 +1329,9 @@ def main(argv: list[str] | None = None) -> int:
                                           "approve", "provenance",
                                           "cost", "replay-verdict",
                                           "questionnaire", "retention",
-                                          "redact-report") \
+                                          "redact-report", "export-otel",
+                                          "export-siem", "attestation",
+                                          "access") \
             and not args.store:
         parser.error("no store given and none saved — run "
                      "`agenttrace setup` first, or pass --store")
@@ -1178,6 +1347,10 @@ def main(argv: list[str] | None = None) -> int:
             and not args.anchors:
         args.anchors = config_mod.default_anchors()
     if getattr(args, "command", None) == "prove" and not args.anchors:
+        args.anchors = config_mod.default_anchors()
+    if getattr(args, "command", None) in ("export-otel", "export-siem",
+                                          "attestation") \
+            and not args.anchors:
         args.anchors = config_mod.default_anchors()
     if getattr(args, "command", None) == "witness" and not args.anchors:
         args.anchors = config_mod.default_anchors()
