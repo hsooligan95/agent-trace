@@ -82,7 +82,8 @@ def _sha256_file(path: Path) -> str:
 
 def record_access(store_path: str | Path, *, action: str,
                   artifact_path: str | Path | None = None,
-                  actor: str | None = None) -> dict:
+                  actor: str | None = None,
+                  store_head_count: tuple[str, int] | None = None) -> dict:
     """Append one access receipt for `store_path` and return it.
 
     `action` names what was generated (e.g. "evidence", "bundle",
@@ -100,7 +101,14 @@ def record_access(store_path: str | Path, *, action: str,
         artifact_file = Path(artifact_path)
         artifact_sha256 = _sha256_file(artifact_file)
         artifact_name = artifact_file.name
-    store_head, store_events = _store_head_and_count(store_path)
+    if store_head_count is not None:
+        # The caller (evidence generation) has just loaded and
+        # verified this exact store state; re-reading the whole
+        # store to re-derive the same head/count is a wasted pass
+        # on large records (cycle 6 scale finding).
+        store_head, store_events = store_head_count
+    else:
+        store_head, store_events = _store_head_and_count(store_path)
     entry = {
         "seq": len(existing) + 1,
         "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),

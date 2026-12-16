@@ -114,15 +114,24 @@ def cmd_integrate(args) -> int:
         source=args.source, run_command=args.command)
 
 
-def _record_access(store, action, artifact) -> None:
+def _record_access(store, action, artifact, report=None) -> None:
     """Best-effort evidence-access receipt: generating an assessor
     artifact appends a hash-chained receipt naming the artifact and
     the store head it was taken from. A receipt failure must never
-    break the artifact itself, so every error is swallowed here."""
+    break the artifact itself, so every error is swallowed here.
+    When the caller passes the evidence `report` it just computed,
+    the receipt reuses its head/count instead of re-reading the
+    store (cycle 6 scale finding)."""
     try:
         from . import accesslog as accesslog_mod
+        head_count = None
+        if report is not None and report.get("chain_ok") \
+                and report.get("events"):
+            head_count = (report["events"][-1]["hash"],
+                          report["event_count"])
         accesslog_mod.record_access(store, action=action,
-                                    artifact_path=artifact)
+                                    artifact_path=artifact,
+                                    store_head_count=head_count)
     except Exception:
         pass
 
@@ -181,7 +190,24 @@ def _completeness_lines(store) -> tuple[list[str], bool]:
             report["state"] == completeness_mod.INCOMPLETE)
 
 
+# Errors an auditor's malformed input can legitimately produce.
+# Every verification command turns these into a plain-language
+# message and exit 2 — never a traceback. FileNotFoundError is
+# deliberately absent: main() already reports it in plain language.
+_INPUT_ERRORS = (ValueError, TypeError, KeyError, AttributeError,
+                 RecursionError, IsADirectoryError, PermissionError)
+
+
 def cmd_verify(args) -> int:
+    try:
+        return _cmd_verify_impl(args)
+    except _INPUT_ERRORS as exc:
+        print(f"cannot verify the record at {args.store}: {exc}",
+              file=sys.stderr)
+        return 2
+
+
+def _cmd_verify_impl(args) -> int:
     result = store_mod.verify(args.store)
     comp_lines, comp_incomplete = _completeness_lines(args.store)
     if not result.ok:
@@ -255,6 +281,15 @@ def _witness_default(anchors):
 
 
 def cmd_evidence(args) -> int:
+    try:
+        return _cmd_evidence_impl(args)
+    except _INPUT_ERRORS as exc:
+        print(f"cannot generate an evidence pack for "
+              f"{args.store}: {exc}", file=sys.stderr)
+        return 2
+
+
+def _cmd_evidence_impl(args) -> int:
     from . import evidence as evidence_mod
     if not args.witness:
         args.witness = _witness_default(args.anchors)
@@ -264,7 +299,7 @@ def cmd_evidence(args) -> int:
         data = pdf_mod.render_pdf(report)
         if args.out:
             Path(args.out).write_bytes(data)
-            _record_access(args.store, "evidence", args.out)
+            _record_access(args.store, "evidence", args.out, report=report)
             print(f"evidence pack (PDF) written to {args.out}")
         else:
             sys.stdout.buffer.write(data)
@@ -285,7 +320,7 @@ def cmd_evidence(args) -> int:
         pack = evidence_mod.render_markdown(report)
     if args.out:
         Path(args.out).write_text(pack)
-        _record_access(args.store, "evidence", args.out)
+        _record_access(args.store, "evidence", args.out, report=report)
         print(f"evidence pack written to {args.out}")
     else:
         print(pack, end="")
@@ -296,6 +331,14 @@ def cmd_evidence(args) -> int:
 
 
 def cmd_prove(args) -> int:
+    try:
+        return _cmd_prove_impl(args)
+    except _INPUT_ERRORS as exc:
+        print(f"cannot check this proof: {exc}", file=sys.stderr)
+        return 2
+
+
+def _cmd_prove_impl(args) -> int:
     import json as _json
     from . import anchor as anchor_mod
     from . import merkle as merkle_mod
@@ -391,7 +434,7 @@ def cmd_verify_logsiegel_receipt(args) -> int:
     try:
         verdict = logsiegel_mod.verify_logsiegel_receipt_file(
             args.file, args.trust)
-    except ValueError as exc:
+    except (ValueError, OSError, TypeError, RecursionError) as exc:
         print(f"trust file error: {exc}", file=sys.stderr)
         return 2
     if args.json:
@@ -602,7 +645,12 @@ def cmd_attestation(args) -> int:
 
 def cmd_verify_receipt(args) -> int:
     from . import receipts as receipts_mod
-    report = receipts_mod.verify_file(args.file, args.trust)
+    try:
+        report = receipts_mod.verify_file(args.file, args.trust)
+    except _INPUT_ERRORS as exc:
+        print(f"cannot verify receipt file {args.file}: {exc}",
+              file=sys.stderr)
+        return 2
     for r in report.results:
         status = "OK" if r.ok else "FAILED"
         check = f" [{r.failed_check}]" if r.failed_check else ""
@@ -624,7 +672,8 @@ def cmd_verify_bundle(args) -> int:
         return 2
     try:
         verdict = tkb_mod.verify_bundle(args.file, args.trust)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, TypeError, KeyError, AttributeError,
+            RecursionError) as exc:
         print(f"cannot verify bundle: {exc}", file=sys.stderr)
         return 2
     for name, ok, detail in verdict.checks:
@@ -655,6 +704,21 @@ def cmd_verify_bundle(args) -> int:
 
 def cmd_conformance(args) -> int:
     from . import conformance as conformance_mod
+    if getattr(args, "interop", False):
+        kit = Path(args.kit)
+        interop_dir = kit / "interop" if (kit / "interop").is_dir() \
+            else kit
+        try:
+            result = conformance_mod.run_interop_kit(interop_dir)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"cannot run interop conformance kit at "
+                  f"{interop_dir}: {exc}", file=sys.stderr)
+            return 2
+        for r in result.results:
+            print(f"{'PASS' if r.ok else 'FAIL'} {r.id} — {r.detail}")
+        print(f"conformance --interop: {result.passed}/"
+              f"{len(result.results)} vectors pass")
+        return 0 if result.ok else 1
     try:
         result = conformance_mod.run_kit(args.kit)
     except (OSError, ValueError, KeyError) as exc:
@@ -665,6 +729,11 @@ def cmd_conformance(args) -> int:
         print(f"{'PASS' if r.ok else 'FAIL'} {r.id} — {r.detail}")
     print(f"conformance: {result.passed}/{len(result.results)} "
           "vectors pass")
+    if (Path(args.kit) / "interop" / "vectors.json").is_file():
+        print("note: an interop conformance kit (verify-bundle / "
+              "verify-receipt vectors over other producers' "
+              "artifacts) lives in the kit's interop/ directory — "
+              "run it with: conformance --interop")
     return 0 if result.ok else 1
 
 
@@ -1483,6 +1552,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--kit", default="conformance",
                    help="kit directory holding vectors.json "
                         "(default: ./conformance)")
+    p.add_argument("--interop", action="store_true",
+                   help="run the interop kit instead: verify-bundle "
+                        "/ verify-receipt vectors over other "
+                        "producers' published artifacts, in the "
+                        "kit's interop/ directory")
     p.set_defaults(func=cmd_conformance)
 
     p = sub.add_parser("query", help="query events in a store")

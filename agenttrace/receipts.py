@@ -135,7 +135,10 @@ def load_receipts(path) -> list[dict]:
     """Load a receipt file: one object, a JSON array, or JSONL.
 
     Raises ReceiptError (MALFORMED) on anything else."""
-    text = Path(path).read_text(encoding="utf-8")
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ReceiptError(f"file is not valid UTF-8: {exc}") from None
     if not text.strip():
         raise ReceiptError("file is empty")
     try:
@@ -165,8 +168,15 @@ def load_trust(path) -> dict:
     yields {} — which pins nothing, so nothing verifies."""
     if not path:
         return {}
-    doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    keys = doc.get("keys", doc) if isinstance(doc, dict) else {}
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except UnicodeDecodeError as exc:
+        raise ReceiptError(f"trust file is not valid UTF-8: {exc}") from None
+    if not isinstance(doc, dict):
+        raise ReceiptError("trust file is not a JSON object")
+    keys = doc.get("keys", doc)
+    if not isinstance(keys, dict):
+        raise ReceiptError("trust file's keys are not a JSON object")
     out = {}
     for kid, spec in keys.items():
         if isinstance(spec, dict):
@@ -178,7 +188,10 @@ def load_trust(path) -> dict:
 def trust_covenant(path):
     if not path:
         return None
-    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except UnicodeDecodeError as exc:
+        raise ReceiptError(f"trust file is not valid UTF-8: {exc}") from None
     value = doc.get("expected_covenant_hash") if isinstance(doc, dict) else None
     return _bare_hash(value) if value else None
 
@@ -190,7 +203,11 @@ def _decode_key(text: str) -> bytes:
     try:
         return base64.b64decode(text, validate=True)
     except (binascii.Error, ValueError):
+        pass
+    try:
         return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except (binascii.Error, ValueError):
+        return b""
 
 
 def _decode_sig(text) -> bytes | None:
@@ -414,13 +431,22 @@ def verify_receipts(receipts: list[dict], trust: dict,
                                      f"receipt {idx}: {checked[1]}")
             res = checked[0]
         elif shape == "decision_receipt":
-            res = _check_decision_receipt(r, idx, trust)
+            checked = _check_decision_receipt(r, idx, trust)
+            if isinstance(checked, tuple):
+                # (None, detail): the envelope is too broken to check
+                return ReceiptReport("MALFORMED", results,
+                                     f"receipt {idx}: {checked[1]}")
+            res = checked
             if res is None:
                 return ReceiptReport("MALFORMED", results,
                                      f"receipt {idx}: malformed "
                                      "decision_receipt")
         else:
-            res = _check_acta(r, idx, trust)
+            checked = _check_acta(r, idx, trust)
+            if isinstance(checked, tuple):
+                return ReceiptReport("MALFORMED", results,
+                                     f"receipt {idx}: {checked[1]}")
+            res = checked
             if res is None:
                 return ReceiptReport("MALFORMED", results,
                                      f"receipt {idx}: malformed acta "
@@ -453,6 +479,14 @@ def verify_file(path, trust_path=None) -> ReceiptReport:
         receipts = load_receipts(path)
         trust = load_trust(trust_path)
         covenant = trust_covenant(trust_path)
-    except (ReceiptError, OSError, json.JSONDecodeError) as exc:
+    except (ReceiptError, OSError, ValueError, TypeError,
+            RecursionError) as exc:
         return ReceiptReport("MALFORMED", [], str(exc))
-    return verify_receipts(receipts, trust, covenant)
+    try:
+        return verify_receipts(receipts, trust, covenant)
+    except (ReceiptError, ValueError, TypeError, KeyError,
+            AttributeError, RecursionError) as exc:
+        # A receipt field of an unexpected shape (a non-finite number,
+        # an unhashable key, nesting past the interpreter limit) is
+        # malformed input, not a verifier crash.
+        return ReceiptReport("MALFORMED", [], str(exc))

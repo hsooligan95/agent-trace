@@ -187,8 +187,122 @@ def _run_vector(kit: Path, vector: dict) -> VectorResult:
         return VectorResult(vid, False, f"{type(exc).__name__}: {exc}")
 
 
+def _load_manifest(kit: Path) -> list:
+    """Load a kit's vectors.json, validating its shape. A malformed
+    manifest is a plain ValueError (the CLI turns it into a usage
+    error), never a traceback: the manifest is an input file like
+    any other, and shape mutations of it are part of the fuzz
+    surface (cycle 6, lane 1 finding)."""
+    manifest = json.loads((kit / "vectors.json").read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise ValueError(
+            f"{kit / 'vectors.json'}: expected a JSON object with a "
+            f"'vectors' list, got {type(manifest).__name__}")
+    vectors = manifest.get("vectors")
+    if not isinstance(vectors, list):
+        raise ValueError(
+            f"{kit / 'vectors.json'}: 'vectors' must be a list, got "
+            f"{type(vectors).__name__}")
+    for i, vector in enumerate(vectors):
+        if not isinstance(vector, dict):
+            raise ValueError(
+                f"{kit / 'vectors.json'}: vector #{i} must be a JSON "
+                f"object, got {type(vector).__name__}")
+    return vectors
+
+
 def run_kit(kit_dir: str | Path) -> KitResult:
     """Run every vector in the kit at `kit_dir` and return the results."""
     kit = Path(kit_dir)
-    manifest = json.loads((kit / "vectors.json").read_text(encoding="utf-8"))
-    return KitResult([_run_vector(kit, v) for v in manifest["vectors"]])
+    return KitResult([_run_vector(kit, v) for v in _load_manifest(kit)])
+
+
+# ------------------------------------------------------- interop kit
+# The interop kit (conformance/interop/) pins AgentTrace's verdicts
+# on OTHER producers' artifacts: Tracekit .tkb bundles for
+# verify-bundle and agent-governance / Nobulex / Acta receipts for
+# verify-receipt. Same discipline as the format kit: golden vectors
+# are the producers' own published artifacts and must produce the
+# pinned verdict; negative vectors are pinned to the exact verdict
+# and failure detail the verifier must produce.
+
+def _run_interop_vector(kit: Path, vector: dict) -> VectorResult:
+    from . import receipts as receipts_mod
+    from . import tkb as tkb_mod
+
+    vid = vector.get("id", "?")
+    verifier = vector.get("verifier")
+    expect = vector.get("expect", {})
+    try:
+        if verifier == "verify-bundle":
+            verdict = tkb_mod.verify_bundle(kit / vector["bundle"],
+                                            kit / vector["trust"])
+            if verdict.verdict != expect["verdict"]:
+                return VectorResult(
+                    vid, False,
+                    f"verdict {verdict.verdict}, expected "
+                    f"{expect['verdict']} ({verdict.detail})")
+            bad = _expect_detail(verdict.detail, expect)
+            if bad:
+                return VectorResult(vid, False, bad)
+            for key, got in (("tampered_seq", verdict.tampered_seq),
+                             ("records", verdict.records),
+                             ("runs", verdict.runs),
+                             ("tree_size", verdict.tree_size),
+                             ("open_run", verdict.open_run)):
+                if key in expect and got != expect[key]:
+                    return VectorResult(
+                        vid, False,
+                        f"{key} {got!r} != expected {expect[key]!r}")
+            return VectorResult(vid, True,
+                                f"{verdict.headline()} — {verdict.detail}")
+        if verifier == "verify-receipt":
+            report = receipts_mod.verify_file(kit / vector["receipt"],
+                                              kit / vector["trust"])
+            if report.verdict != expect["verdict"]:
+                return VectorResult(
+                    vid, False,
+                    f"verdict {report.verdict}, expected "
+                    f"{expect['verdict']} ({report.detail})")
+            bad = _expect_detail(report.detail, expect)
+            if bad:
+                return VectorResult(vid, False, bad)
+            if "receipt_count" in expect and \
+                    len(report.results) != expect["receipt_count"]:
+                return VectorResult(
+                    vid, False,
+                    f"receipt_count {len(report.results)} != expected "
+                    f"{expect['receipt_count']}")
+            if "failed_check" in expect:
+                idx = expect.get("failed_index", 0)
+                if idx >= len(report.results) or \
+                        report.results[idx].failed_check != \
+                        expect["failed_check"]:
+                    got = report.results[idx].failed_check \
+                        if idx < len(report.results) else None
+                    return VectorResult(
+                        vid, False,
+                        f"failed_check at receipt {idx} is {got!r}, "
+                        f"expected {expect['failed_check']!r}")
+            if "first_receipt_hash" in expect:
+                first = receipts_mod.load_receipts(
+                    kit / vector["receipt"])[0]
+                got = receipts_mod.receipt_hash(first)
+                if got != expect["first_receipt_hash"]:
+                    return VectorResult(
+                        vid, False,
+                        f"first receipt hash {got} != expected "
+                        f"{expect['first_receipt_hash']}")
+            return VectorResult(vid, True,
+                                f"{report.verdict} — {report.detail}")
+        return VectorResult(vid, False, f"unknown verifier {verifier!r}")
+    except Exception as exc:  # a vector that crashes the checker fails
+        return VectorResult(vid, False, f"{type(exc).__name__}: {exc}")
+
+
+def run_interop_kit(kit_dir: str | Path) -> KitResult:
+    """Run every vector in the interop kit at `kit_dir` (the
+    conformance/interop directory holding its vectors.json)."""
+    kit = Path(kit_dir)
+    return KitResult([_run_interop_vector(kit, v)
+                      for v in _load_manifest(kit)])

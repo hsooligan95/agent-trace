@@ -291,6 +291,64 @@ is real; so are the counterarguments, which are listed with the plan.
   to trust, and absence of attestation is a named state rather
   than silence.
 
+- **Adversarial verifier hardening (cycle 6)** — a fuzz battery
+  of 305 shipped test cases across every verification surface
+  (core verify, prove, evidence, verify-receipt, verify-bundle,
+  verify-logsiegel-receipt, conformance): malformed JSON,
+  truncated files, type-confused fields, huge integers,
+  duplicate keys, unicode/encoding attacks, signature edge
+  cases. Probing found 83 traceback cases collapsing to 12 root
+  causes — including attacker-crafted Ed25519 anchors whose
+  signatures verify but whose malformed fields crashed the
+  matcher, and a receipts logic bug that crashed on any broken
+  decision/Acta envelope — all fixed with regression cases;
+  zero hangs, zero false VERIFIEDs. The one cross-lane finding
+  (shape-mutated conformance manifests crashed the checker) is
+  fixed too: a malformed kit manifest is now a plain-language
+  usage error. (`tests/test_fuzz_verifiers.py`) —
+  DIFFERENTIATED: no docs-checked competitor publishes an
+  adversarial test battery for its verifier; an auditor's first
+  move is feeding the verifier garbage, and the battery is the
+  standing proof of what happens then.
+- **Interop conformance vectors (cycle 6)** — the conformance
+  approach extended to the peer-format verifiers:
+  `conformance/interop/` pins 26 vectors (verify-bundle 15,
+  verify-receipt 11) whose goldens are byte-identical copies of
+  the producers' own published artifacts (Tracekit golden
+  bundles at its audited commit, the agent-governance test
+  vectors), each sha256-pinned, with negatives pinned to the
+  exact verdict and failure detail. `agenttrace conformance
+  --interop` runs them. The bilateral profile still has no
+  published example receipt, so it still has no golden — the
+  kit says so. — DIFFERENTIATED: a third party can now test
+  their implementation against AgentTrace's verdicts on peer
+  formats, not just on AgentTrace's own.
+- **Measured performance + evidence hotspot fix (cycle 6)** —
+  `docs/PERFORMANCE.md` publishes timings at 1,982 events (the
+  production store) and 50,000 events (the production events
+  amplified into a fresh valid chain — derivation disclosed in
+  the doc): verify 1.796 s, prove --check effectively flat, at
+  50k. Profiling showed one `evidence` run parsed the store
+  seven times; the contained fix (thread the verified result
+  and loaded events through the anchor check and the access
+  receipt) took 50k evidence from 10.659 s to a re-measured
+  6.678 s median. — TABLE-STAKES as a feature (performance
+  documentation is expected), published because the wedge is
+  credibility: measured, method stated, limits stated.
+- **Production dogfood wiring — PROVEN ON A MIRROR, PENDING
+  (cycle 6)** — the daily swarm-pilot flow rehearsed end to end
+  on a mirrored copy with cycle-5 properties switched on:
+  completeness-attested ingest + signer-isolation-graded
+  anchors. Two findings shape the proposal: attestation is
+  forward-only (re-ingesting already-present events appends no
+  attestation — completeness stays NOT ATTESTED until a new
+  batch lands), and the production anchors will honestly record
+  grade `co-located`. The exact cron change (two flags on
+  `agenttrace-swarm-anchor-daily` plus an exit-3 alert class)
+  is written up as a pending proposal in the cycle-6 proof log;
+  the live cron and production store were NOT touched this
+  cycle.
+
   Cycle-5 research check (2026-12-15): Tracekit has shipped
   nothing new since the cycle-4 audit (same repository HEAD,
   latest release still v1.8.2), and the agent-governance
@@ -312,6 +370,12 @@ is real; so are the counterarguments, which are listed with the plan.
 
 ## Next
 
+- **Apply the dogfood cron change (pending approval).** The
+  cycle-6 mirror rehearsal proved the two-flag change to the
+  daily swarm anchor flow (`--attest-completeness` on ingest,
+  `--signer-isolation` on anchor, exit 3 as its own alert
+  class). It is deliberately not applied from a build cycle:
+  the live flow changes when Muse/Andrew say so.
 - **PyPI publication.** The package is release-ready (artifacts
   build, metadata checks pass, a clean-environment install runs
   the full demo); publishing needs the maintainer's PyPI token —

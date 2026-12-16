@@ -61,12 +61,28 @@ def prove(hashes: list[str], index: int) -> dict:
 
 
 def verify_proof(leaf_hash: str, proof: dict) -> bool:
+    """Check an inclusion proof. A proof is untrusted input: any
+    malformed shape — a non-dict proof, non-list siblings, a sibling
+    that is not a dict, a non-string or non-hex hash — is simply a
+    proof that does not verify (False), never an exception."""
+    if not isinstance(leaf_hash, str) or not isinstance(proof, dict):
+        return False
+    siblings = proof.get("siblings", [])
+    if not isinstance(siblings, list) or \
+            not isinstance(proof.get("root"), str):
+        return False
     node = leaf_hash
-    for step in proof.get("siblings", []):
-        if step.get("side") == "right":
-            node = _parent(node, step["hash"])
-        elif step.get("side") == "left":
-            node = _parent(step["hash"], node)
-        else:
-            return False
+    try:
+        for step in siblings:
+            if not isinstance(step, dict) or \
+                    not isinstance(step.get("hash"), str):
+                return False
+            if step.get("side") == "right":
+                node = _parent(node, step["hash"])
+            elif step.get("side") == "left":
+                node = _parent(step["hash"], node)
+            else:
+                return False
+    except ValueError:
+        return False
     return node == proof.get("root")

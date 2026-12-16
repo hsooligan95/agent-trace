@@ -244,6 +244,10 @@ def verify_logsiegel_receipt(receipt, public_key=None,
         return fail("checkpoint_signature",
                     "checkpoint signature does not verify under the "
                     "pinned key")
+    except (ValueError, TypeError, RecursionError):
+        return fail("checkpoint_signature",
+                    "checkpoint body cannot be canonicalised, so its "
+                    "signature cannot be checked")
     checks.append({"check": "checkpoint_signature", "ok": True,
                    "detail": "Ed25519 signature over the canonical "
                              "checkpoint body verifies"})
@@ -271,7 +275,12 @@ def verify_logsiegel_receipt(receipt, public_key=None,
                    "detail": "entry seq matches the receipt seq"})
 
     # inclusion_proof: RFC 6962 / RFC 9162 section 2.1.3.2
-    leaf = _leaf_hash(canonical(receipt["entry"]))
+    try:
+        leaf = _leaf_hash(canonical(receipt["entry"]))
+    except (ValueError, TypeError, RecursionError):
+        return fail("inclusion_proof",
+                    "entry cannot be canonicalised, so its leaf hash "
+                    "cannot be computed")
     proof = [bytes.fromhex(p) for p in receipt["inclusion_proof"]]
     if not verify_inclusion(leaf, seq, cp["size"], proof,
                             bytes.fromhex(cp["root"])):
@@ -301,9 +310,12 @@ def verify_logsiegel_receipt_file(receipt_path, trust_path=None
         receipt = json.loads(Path(receipt_path).read_bytes())
     except FileNotFoundError:
         raise
-    except (ValueError, UnicodeDecodeError) as exc:
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
         return ReceiptVerdict(MALFORMED, check="structure",
                               detail=f"receipt file is not valid JSON: {exc}")
+    except OSError as exc:
+        return ReceiptVerdict(MALFORMED, check="structure",
+                              detail=f"receipt file could not be read: {exc}")
     if trust_path is None:
         return verify_logsiegel_receipt(receipt, None)
     public_key, expected_origin = load_trust_file(trust_path)

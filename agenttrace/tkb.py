@@ -163,6 +163,8 @@ def _note_key_id(name: str, type_: int, public: bytes) -> bytes:
 
 def parse_vkey(text: str):
     """(name, key_id, type, public) of a C2SP verifier key string."""
+    if not isinstance(text, str):
+        raise ValueError("a vkey is name+id+key")
     parts = text.split("+", 2)
     if len(parts) != 3:
         raise ValueError("a vkey is name+id+key")
@@ -372,14 +374,21 @@ def _check_record_crypto(record, keys_at, algs):
 
 def _jsonl_records(data: bytes, what: str):
     records = []
-    text = data.decode("utf-8")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise _Fail("signatures", f"{what}: not valid UTF-8: {exc}") from None
     for line in text.splitlines():
         if not line.strip():
             continue
         try:
-            records.append(loads_strict(line.encode("utf-8")))
+            record = loads_strict(line.encode("utf-8"))
         except StrictJSONError as exc:
             raise _Fail("signatures", f"{what}: {exc}") from None
+        if not isinstance(record, dict):
+            raise _Fail("signatures",
+                        f"{what}: a line is not a JSON object")
+        records.append(record)
     return records
 
 
@@ -397,6 +406,17 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
         raise ValueError(f"trust config unusable: {exc}") from None
     if not isinstance(trust, dict) or not trust.get("logs"):
         raise ValueError("trust config unusable: it pins no log keys")
+    if not isinstance(trust["logs"], list) or \
+            not all(isinstance(v, str) for v in trust["logs"]):
+        raise ValueError("trust config unusable: its log keys are "
+                         "not a list of vkey strings")
+    if not isinstance(trust.get("witnesses", []), list):
+        raise ValueError("trust config unusable: its witnesses are "
+                         "not a list")
+    if trust.get("record_keys") is not None and \
+            not isinstance(trust["record_keys"], list):
+        raise ValueError("trust config unusable: its record_keys "
+                         "are not a list")
     log_keys, witness_keys = [], []
     for vkey in trust["logs"]:
         name, kid, type_, public = parse_vkey(vkey)
@@ -411,13 +431,23 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
                              f"wrong signature type")
         log_keys.append((name, kid, public))
     for w in trust.get("witnesses", []):
+        if not isinstance(w, dict) or not isinstance(w.get("vkey"), str):
+            raise ValueError("trust config unusable: a witness entry "
+                             "has no vkey string")
         name, kid, type_, public = parse_vkey(w["vkey"])
         if type_ != _TYPE_COSIGNATURE:
             raise ValueError(f"trust config: witness key {name} has "
                              f"the wrong signature type")
         witness_keys.append((w["vkey"], name, kid, public))
     algs = trust.get("algs", ["ed25519"])
+    if not isinstance(algs, list):
+        raise ValueError("trust config unusable: its algs are not "
+                         "a list")
     witnesses_required = trust.get("witnesses_required", 0)
+    if not isinstance(witnesses_required, int) or \
+            isinstance(witnesses_required, bool):
+        raise ValueError("trust config unusable: its "
+                         "witnesses_required is not an integer")
     pinned_record_keys = None
     if trust.get("record_keys") is not None:
         pinned_record_keys = {}
@@ -449,11 +479,18 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
         if "manifest.json" not in names:
             return fail("bundle readable", "not a readable bundle: "
                                            "no manifest.json")
-        files = {n: zf.read(n) for n in names if n != "manifest.json"}
         try:
-            manifest = loads_strict(zf.read("manifest.json"))
+            files = {n: zf.read(n) for n in names if n != "manifest.json"}
+            manifest_raw = zf.read("manifest.json")
+        except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
+            return fail("bundle readable",
+                        f"not a readable bundle: {exc}")
+        try:
+            manifest = loads_strict(manifest_raw)
         except StrictJSONError as exc:
             return fail("manifest", f"manifest is not strict JSON: {exc}")
+        if not isinstance(manifest, dict):
+            return fail("manifest", "the manifest is not a JSON object")
         if manifest.get("format") != SUPPORTED_FORMAT:
             result.verdict = "UNSUPPORTED"
             result.detail = (f"bundle format {manifest.get('format')!r} "
@@ -496,7 +533,13 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
         if "proofs/records.json" not in files:
             return fail("checkpoint", "bundle carries no "
                                       "proofs/records.json")
-        proofs = loads_strict(files["proofs/records.json"])
+        try:
+            proofs = loads_strict(files["proofs/records.json"])
+        except StrictJSONError as exc:
+            return fail("checkpoint", f"proofs are not strict JSON: {exc}")
+        if not isinstance(proofs, dict):
+            return fail("checkpoint", "proofs/records.json is not a "
+                                      "JSON object")
         note_name = proofs.get("checkpoint")
         if not (isinstance(note_name, str)
                 and note_name.startswith("checkpoints/")
@@ -611,7 +654,11 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
         key_problems = []
         last_key_seq = -1
         for r in key_records:
-            e = r["event"]
+            e = r.get("event")
+            if not isinstance(e, dict):
+                key_problems.append(
+                    "a key record's event is not a JSON object")
+                continue
             if e.get("type") not in ("signer.epoch", "key.retire") \
                     or e.get("log_id") != log_id \
                     or not isinstance(e.get("seq"), int) \
@@ -623,7 +670,20 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
             last_key_seq = e["seq"]
             declared = {}
             if e["type"] == "signer.epoch":
-                for k in e.get("data", {}).get("keys", []):
+                epoch_data = e.get("data")
+                epoch_keys = epoch_data.get("keys", []) \
+                    if isinstance(epoch_data, dict) else []
+                if not isinstance(epoch_keys, list):
+                    key_problems.append(
+                        f"seq {e['seq']}: signer.epoch keys are not "
+                        f"a list")
+                    epoch_keys = []
+                for k in epoch_keys:
+                    if not isinstance(k, dict):
+                        key_problems.append(
+                            f"seq {e['seq']}: a signer.epoch key "
+                            f"entry is not a JSON object")
+                        continue
                     if "cert" in k:
                         result.verdict = "UNSUPPORTED"
                         result.detail = ("key certificates (cert in a "
@@ -631,7 +691,7 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
                                          "outside the verified subset")
                         return result
                     try:
-                        der = _b64decode(k["spki"])
+                        der = _b64decode(k.get("spki"))
                     except (ValueError, binascii.Error):
                         key_problems.append(
                             f"seq {e['seq']}: key {k.get('kid')} has a "
@@ -646,12 +706,19 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
                     declared[k["kid"]] = {"spki": der, "from": e["seq"],
                                           "until": None}
             if e["type"] == "key.retire":
-                target = e.get("data", {}).get("kid")
-                if target not in timeline:
+                retire_data = e.get("data")
+                target = retire_data.get("kid") \
+                    if isinstance(retire_data, dict) else None
+                if not isinstance(target, str) or target not in timeline:
                     key_problems.append(
                         f"seq {e['seq']}: retires an unknown key")
+                elif retire_data.get("last_seq") is not None and \
+                        not isinstance(retire_data.get("last_seq"), int):
+                    key_problems.append(
+                        f"seq {e['seq']}: retires key {target} with a "
+                        f"last_seq that is not an integer")
                 else:
-                    timeline[target]["until"] = e["data"].get("last_seq")
+                    timeline[target]["until"] = retire_data.get("last_seq")
             # the record itself: valid under a key live at its seq,
             # counting the keys its own epoch declares (self-signed
             # epoch, as in Tracekit's own verifier)
@@ -697,15 +764,30 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
                            and n.endswith(".jsonl"))
         if not run_names:
             return fail("run chain", "bundle carries no run files")
-        by_seq = {r["event"]["seq"]: r for r in key_records}
+        by_seq = {r["event"]["seq"]: r for r in key_records
+                  if isinstance(r.get("event"), dict)
+                  and isinstance(r["event"].get("seq"), int)}
         total, gaps = 0, 0
         for name in run_names:
             records = _jsonl_records(files[name], name)
             if not records:
                 return fail("run chain", f"{name}: a run has no records")
+            if not isinstance(records[0].get("event"), dict):
+                return fail("run chain",
+                            f"{name}: a record's event is not a "
+                            f"JSON object")
             head = records[0]["event"]
             for i, r in enumerate(records):
-                e = r["event"]
+                e = r.get("event")
+                if not isinstance(e, dict):
+                    return fail("run chain",
+                                f"{name}: a record's event is not a "
+                                f"JSON object")
+                if not isinstance(e.get("seq"), int) or \
+                        isinstance(e.get("seq"), bool):
+                    return fail("run chain",
+                                f"{name}: a record's seq is not an "
+                                f"integer")
                 if e.get("run_seq") != i \
                         or e.get("run_prev_hash") != (
                             records[i - 1]["hash"] if i else ZERO_HASH) \

@@ -189,11 +189,13 @@ def _verify_ed25519(public_b64: str, signature_b64: str, payload: dict) -> bool:
     _, Ed25519PublicKey = _ed25519()  # before the exceptions import,
     # so a missing package raises the clean ValueError, not a traceback
     from cryptography.exceptions import InvalidSignature
+    if not isinstance(public_b64, str) or not isinstance(signature_b64, str):
+        return False
     try:
         public = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_b64))
         public.verify(base64.b64decode(signature_b64),
                       store_mod.canonical(payload).encode())
-    except (InvalidSignature, ValueError):
+    except (InvalidSignature, ValueError, TypeError):
         return False
     return True
 
@@ -221,7 +223,8 @@ def head_of(path: str | Path) -> tuple[str, int, str]:
     return trace_ids[0], count, head
 
 
-def store_head(path: str | Path) -> tuple[list[str], int, str]:
+def store_head(path: str | Path, *,
+               events: list[dict] | None = None) -> tuple[list[str], int, str]:
     """Return (trace_ids, event_count, head_hash) for a store.
 
     trace_ids is the sorted list of distinct trace IDs in the store
@@ -229,13 +232,21 @@ def store_head(path: str | Path) -> tuple[list[str], int, str]:
     multi-trace store). Raises ValueError if the store's chain does
     not verify -- a head is only worth signing once the chain beneath
     it checks out.
+
+    `events` is an optimisation for callers that have JUST verified
+    the chain and already hold the loaded events (evidence gather):
+    the head is derived from them instead of re-verifying and
+    re-reading the store. Callers passing `events` take on the
+    verify guarantee themselves -- pass only events from a store
+    whose verification succeeded in this process.
     """
-    result = store_mod.verify(path)
-    if not result.ok:
-        raise ValueError(
-            f"refusing to take the head of a broken chain: "
-            f"seq {result.broken_seq} ({result.detail})")
-    events = store_mod.load_events(path)
+    if events is None:
+        result = store_mod.verify(path)
+        if not result.ok:
+            raise ValueError(
+                f"refusing to take the head of a broken chain: "
+                f"seq {result.broken_seq} ({result.detail})")
+        events = store_mod.load_events(path)
     if not events:
         raise ValueError("empty store has no chain head")
     trace_ids = sorted({e["trace_id"] for e in events})
@@ -248,9 +259,11 @@ def _anchor_scope(entry: dict) -> list[str] | None:
     for a multi-trace entry (v2, or v3 multi-trace), else None."""
     ids = entry.get("trace_ids")
     if isinstance(ids, list):
+        if not all(isinstance(i, str) for i in ids):
+            return None
         return sorted(ids)
     trace_id = entry.get("trace_id")
-    return [trace_id] if trace_id else None
+    return [trace_id] if isinstance(trace_id, str) and trace_id else None
 
 
 def load_anchor_entries(path: str | Path) -> list[dict]:
@@ -279,6 +292,12 @@ def verify_anchor_log(path: str | Path, key: str | None = None) -> AnchorResult:
     last_good = None
     checked = 0
     for i, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            return AnchorResult(
+                False,
+                f"anchor log line {i} is not a JSON object "
+                f"(the anchor log was altered or corrupted)",
+                checked, last_good)
         if entry.get("kind") != "anchor":
             continue
         if entry.get("prev_anchor_signature") != prev_sig:
@@ -287,13 +306,19 @@ def verify_anchor_log(path: str | Path, key: str | None = None) -> AnchorResult:
                 f"anchor #{i} does not chain to the previous anchor "
                 f"(an earlier anchor was edited or deleted)",
                 checked, last_good)
+        if not isinstance(entry.get("signature"), str):
+            return AnchorResult(
+                False,
+                f"anchor #{i} has no usable signature "
+                f"(the anchor record was altered)",
+                checked, last_good)
         if entry.get("sig_alg") == "ed25519":
             import base64
             public_b64 = entry.get("public_key", "")
             try:
                 fingerprint = hashlib.sha256(
                     base64.b64decode(public_b64)).hexdigest()[:16]
-            except ValueError:
+            except (ValueError, TypeError):
                 fingerprint = ""
             if entry.get("key_id") != fingerprint:
                 return AnchorResult(
@@ -460,7 +485,11 @@ def count_failure_streak(anchors_path: str | Path) -> int:
 
 def verify_against_anchors(store_path: str | Path,
                            anchors_path: str | Path,
-                           key: str | None = None) -> AnchorResult:
+                           key: str | None = None,
+                           *,
+                           events: list[dict] | None = None,
+                           verified: "store_mod.VerifyResult | None" = None
+                           ) -> AnchorResult:
     """Strict verification: chain + signed head vs the anchor log.
 
     Fails when the chain is broken, the anchor log does not verify,
@@ -468,8 +497,15 @@ def verify_against_anchors(store_path: str | Path,
     anchored prefix (same trace, anchored head intact at its recorded
     count, more events after) is reported as not-yet-anchored, never
     as verified.
+
+    `events` / `verified` are optimisations for callers that have
+    JUST run store.verify and load_events themselves (evidence
+    gather): a successful `verified` result and its `events` are
+    reused instead of re-verifying and re-reading the store. Only
+    pass them together, from the same store, in the same breath --
+    the reuse is the caller's guarantee, not a re-check.
     """
-    result = store_mod.verify(store_path)
+    result = verified if verified is not None else store_mod.verify(store_path)
     if not result.ok:
         return AnchorResult(
             False, f"chain broken at seq {result.broken_seq}: {result.detail}")
@@ -488,14 +524,15 @@ def verify_against_anchors(store_path: str | Path,
             return AnchorResult(
                 False,
                 "store is empty but the anchor log records "
-                f"{entries[-1]['event_count']} anchored event(s): the "
-                "history was deleted or this is the wrong store",
+                f"{entries[-1].get('event_count')} anchored event(s): "
+                "the history was deleted or this is the wrong store",
                 log_result.anchors_checked, log_result.last_good_anchor)
         return AnchorResult(
             True, "record is empty — no events yet, nothing anchored",
             log_result.anchors_checked, log_result.last_good_anchor)
-    trace_ids, count, head = store_head(store_path)
-    events = store_mod.load_events(store_path)
+    trace_ids, count, head = store_head(store_path, events=events)
+    if events is None:
+        events = store_mod.load_events(store_path)
     # Pass 1: an exact head match anywhere in the log verifies. This
     # must scan the WHOLE log before the extension check below: a
     # store anchored repeatedly (the operational case) has older
@@ -503,27 +540,33 @@ def verify_against_anchors(store_path: str | Path,
     # returning "extends" for the first of those would mask the newer
     # exact-match anchor behind it.
     for entry in entries:
-        if _anchor_scope(entry) == trace_ids and entry["head"] == head and \
+        if _anchor_scope(entry) == trace_ids and \
+                entry.get("head") == head and \
+                isinstance(entry.get("event_count"), int) and \
+                not isinstance(entry.get("event_count"), bool) and \
                 entry["event_count"] == count:
             return AnchorResult(
                 True,
                 f"chain intact and head anchored "
                 f"({count} events, head {head[:16]}..., "
-                f"anchored {entry['anchored_at']})",
+                f"anchored {entry.get('anchored_at')})",
                 log_result.anchors_checked, entry)
     # Pass 2: no exact match -- is the store an unanchored extension
     # of some anchored prefix? Newest first, so the reported
     # extension is measured from the LATEST anchored prefix, not
     # the oldest one that happens to match.
     for entry in reversed(entries):
-        if count > entry["event_count"]:
-            prefix = events[:entry["event_count"]]
-            if prefix and prefix[-1]["hash"] == entry["head"] and \
+        anchored_count = entry.get("event_count")
+        if isinstance(anchored_count, int) and \
+                not isinstance(anchored_count, bool) and \
+                count > anchored_count:
+            prefix = events[:anchored_count]
+            if prefix and prefix[-1]["hash"] == entry.get("head") and \
                     sorted({e["trace_id"] for e in prefix}) == _anchor_scope(entry):
                 return AnchorResult(
                     False,
                     f"store extends the anchored head by "
-                    f"{count - entry['event_count']} event(s); the extension "
+                    f"{count - anchored_count} event(s); the extension "
                     f"is not anchored yet",
                     log_result.anchors_checked, entry)
     scope_desc = (f"trace {trace_ids[0]}" if len(trace_ids) == 1

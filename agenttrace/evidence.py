@@ -41,7 +41,19 @@ def gather(store_path, anchors_path=None, witness_path=None,
     `key` defaults to the ambient signing key (env, then the saved key
     file) — the same resolution `agenttrace verify` uses; Ed25519
     anchors ignore it entirely."""
-    chain = store_mod.verify(store_path)
+    try:
+        chain = store_mod.verify(store_path)
+    except (ValueError, TypeError, KeyError, AttributeError,
+            RecursionError) as exc:
+        # An unreadable record (malformed JSON, a schema this build
+        # does not understand, fields of the wrong type) is a record
+        # that does not verify: the pack must say NOT VERIFIED and
+        # name the problem, never crash and never say VERIFIED.
+        # OSError (a missing or unreadable file) still propagates:
+        # that is a usage error, not a verdict.
+        chain = store_mod.VerifyResult(
+            False, 0, None,
+            f"the record could not be read: {exc}")
     report = {
         "store": str(store_path),
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -66,8 +78,19 @@ def gather(store_path, anchors_path=None, witness_path=None,
     if key is None:
         key = _hmac_key_or_none()
     if anchors_path and Path(anchors_path).exists():
-        result = anchor_mod.verify_against_anchors(
-            store_path, anchors_path, key)
+        try:
+            result = anchor_mod.verify_against_anchors(
+                store_path, anchors_path, key,
+                events=events, verified=chain)
+        except (ValueError, TypeError, KeyError, AttributeError,
+                RecursionError, OSError) as exc:
+            # A malformed anchor log is a failed anchor check, named
+            # in the pack — not a crash, and never a pass.
+            report["anchor_ok"] = False
+            report["anchor_state"] = "failed"
+            report["anchor_detail"] = (
+                f"the anchor log could not be checked: {exc}")
+            return report
         report["anchor_ok"] = result.ok
         report["anchor_detail"] = result.detail
         report["anchor"] = result.last_good_anchor
@@ -82,8 +105,13 @@ def gather(store_path, anchors_path=None, witness_path=None,
         else:
             report["anchor_state"] = "failed"
         if witness_path and Path(witness_path).exists():
-            ok, detail = witness_mod.verify_witness(
-                anchors_path, witness_path, key)
+            try:
+                ok, detail = witness_mod.verify_witness(
+                    anchors_path, witness_path, key)
+            except (ValueError, TypeError, KeyError, AttributeError,
+                    RecursionError, OSError) as exc:
+                ok, detail = False, \
+                    f"the witness log could not be checked: {exc}"
             report["witness_ok"] = ok
             report["witness_detail"] = detail
     return report

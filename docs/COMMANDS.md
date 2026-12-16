@@ -803,6 +803,7 @@ tree — nothing about the entry's truth or the log's completeness
 
 ```bash
 agenttrace conformance [--kit DIR]
+agenttrace conformance --interop [--kit DIR]
 ```
 
 Runs the conformance kit in `conformance/` (the format spec is
@@ -817,6 +818,20 @@ per-vector PASS/FAIL; exit 0 only when every vector reproduces.
 A third party implementing the format runs the same kit against
 their own implementation's outputs — the vectors are data, not
 AgentTrace internals.
+
+`--interop` runs the interop kit in `conformance/interop/`: 26
+vectors pinning the verdicts of `verify-bundle` and
+`verify-receipt` on OTHER producers' artifacts. The goldens are
+byte-identical copies of the producers' own published artifacts
+(Tracekit's golden bundles; the agent-governance test vectors),
+each pinned by sha256 in the kit; the negatives (tampered
+signature, pinned-key mismatch, broken linkage, truncation,
+unsupported format features) are pinned to the exact verdict and
+failure detail. The one honest gap: the agent-governance bilateral
+receipt profile has no published example receipt, so it carries no
+golden vector — the kit's README says why. A malformed kit
+manifest (either kit) is a plain-language usage error, never a
+traceback.
 
 ## Framework producers — LangChain, CrewAI and MCP (library)
 
