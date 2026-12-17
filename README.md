@@ -98,7 +98,7 @@ From a checkout, for development:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 830 tests (with cargo on PATH, the Rust agreement test runs too)
+.venv/bin/python -m pytest        # 833 tests (with cargo on PATH, the Rust agreement test runs too)
 
 # store operations over the bundled producer samples:
 .venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \
@@ -181,6 +181,7 @@ It is running in production on the Roth IRA converter (a finance tool, not an ag
 | [docs/FAQ.md](docs/FAQ.md) | Evaluators: cost, key loss, multi-machine, GDPR, migration, and how this differs from a database and from Langfuse — answered honestly, limits included. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Anyone evaluating the direction: what the competitive and regulatory evidence says to build next, in order — counterarguments included. |
 | [docs/FORMAT.md](docs/FORMAT.md) | Implementers: the canonical record / anchor / witness format spec, written from the code — plus the conformance kit (`conformance/`) whose golden and negative vectors derive from a real record. |
+| [docs/IMPLEMENTING.md](docs/IMPLEMENTING.md) | Third-party implementers: a build order, conformance-runner contract, and clean-room TypeScript worked example. |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Measured performance at 1,982 and 50,000 events: method, machine, the derivation of the large store, the hotspot that was found and fixed, and the stated limits. |
 | [INTEGRATION.md](INTEGRATION.md) | Developers wiring AgentTrace into an existing project: wrap a command, drop a file, or use the one-file emitter. |
 | [PUBLISH.md](PUBLISH.md) | Maintainers: the PyPI release steps. |

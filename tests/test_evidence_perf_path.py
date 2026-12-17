@@ -38,6 +38,13 @@ def test_threaded_anchor_check_matches_default(tmp_path):
     assert threaded.detail == default.detail
 
 
+def test_verify_and_load_events_matches_separate_calls(tmp_path):
+    s, _a = _anchored_store(tmp_path)
+    result, events = store.verify_and_load_events(s)
+    assert result == store.verify(s)
+    assert events == store.load_events(s)
+
+
 def test_threaded_anchor_check_still_refuses_tamper(tmp_path):
     s, a = _anchored_store(tmp_path)
     lines = s.read_text().splitlines()

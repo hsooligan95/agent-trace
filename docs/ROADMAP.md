@@ -335,19 +335,66 @@ is real; so are the counterarguments, which are listed with the plan.
   6.678 s median. — TABLE-STAKES as a feature (performance
   documentation is expected), published because the wedge is
   credibility: measured, method stated, limits stated.
-- **Production dogfood wiring — PROVEN ON A MIRROR, PENDING
-  (cycle 6)** — the daily swarm-pilot flow rehearsed end to end
-  on a mirrored copy with cycle-5 properties switched on:
-  completeness-attested ingest + signer-isolation-graded
-  anchors. Two findings shape the proposal: attestation is
+- **Production dogfood wiring — LIVE (applied 2026-12-16)** —
+  the daily swarm-pilot flow runs with cycle-5 properties
+  switched on: completeness-attested ingest +
+  signer-isolation-graded anchors (two flags on
+  `agenttrace-swarm-anchor-daily` plus an exit-3 alert class),
+  after a full mirror rehearsal in cycle 6. Attestation is
   forward-only (re-ingesting already-present events appends no
-  attestation — completeness stays NOT ATTESTED until a new
-  batch lands), and the production anchors will honestly record
-  grade `co-located`. The exact cron change (two flags on
-  `agenttrace-swarm-anchor-daily` plus an exit-3 alert class)
-  is written up as a pending proposal in the cycle-6 proof log;
-  the live cron and production store were NOT touched this
-  cycle.
+  attestation), and the production anchors honestly record
+  grade `co-located`. Confirmed in production 2026-12-17: the
+  2026-12-16 daily anchor (2,182 events) carries the measured
+  signer-isolation grade, and the production store (2,344
+  events) verifies Chain OK with **Completeness: COMPLETE** —
+  the first attested Hermes batch has landed under the flag.
+- **Clean-room second implementation + spec errata (2026-12-17)**
+  — an independent TypeScript verifier
+  (`implementations/ts-verifier/`, zero npm dependencies) was
+  written from `docs/FORMAT.md` and the conformance kit alone,
+  without reading the reference implementation. It passes all
+  16 kit vectors — goldens byte-exact, the five negatives
+  failing with their pinned check, seq, and detail — re-verified
+  independently against the working copy's kit, plus an 8-group
+  supplemental self-test covering behavior the kit does not pin
+  (HMAC v1/v2, numeric edge cases, empty stores, exit codes).
+  A pytest case now runs the kit against it wherever Node
+  exists (skipping, never faking, where it does not), mirroring
+  the Rust agreement test. The implementer's 26 spec findings
+  are filed in the implementation's SPEC-ERRATA.md, and
+  FORMAT.md gained a normative errata section (§9): a
+  consolidated exit table (exit 2 = verification could not be
+  performed; exit 1 = performed and failed — the exit-2 classes
+  re-confirmed empirically against the reference CLI) and a
+  disposition for every finding. The deepest finding is a
+  parsing rule the spec now states: canonical serialization
+  preserves the integer/float distinction, so parsers must keep
+  integers exact and decimals as binary64 — a naive
+  parse-everything-as-double implementation diverges.
+  — DIFFERENTIATED: the spec is now proven implementable by a
+  third party, which is the credibility claim the format spec
+  always implied but had not demonstrated.
+- **Third-party implementer guide (2026-12-17)** —
+  `docs/IMPLEMENTING.md` walks an outside engineer from the
+  spec to a passing conformance run: the build order that works
+  (canonical form first, with the E02 numeric-parsing trap
+  highlighted), the conformance kit as a test harness (what a
+  runner must satisfy), the TypeScript verifier as the worked
+  example, exit-code and failure-detail discipline, and a
+  pre-flight checklist for claiming conformance. Every command
+  printed in it was run in the lane before integration.
+- **Evidence one-pass fix (2026-12-17)** — the last duplicate
+  full parse in evidence generation is gone:
+  `store.verify_and_load_events` verifies and retains events in
+  one pass (broken chains return the identical verdict and no
+  events), and `evidence.gather` uses it. Parse count at 50k:
+  100,002 → 50,009 `json.loads`; the pack is byte-identical
+  except its timestamp; paired measurement on the development
+  VM (anchored configuration, median of 3): 2.217 s → 1.901 s.
+  The remaining single pass + rendering is the documented
+  floor. (`docs/PERFORMANCE.md` addendum.) — TABLE-STAKES
+  hygiene, landed because a published performance claim should
+  not carry a known duplicate pass.
 
   Cycle-5 research check (2026-12-15): Tracekit has shipped
   nothing new since the cycle-4 audit (same repository HEAD,
@@ -370,12 +417,6 @@ is real; so are the counterarguments, which are listed with the plan.
 
 ## Next
 
-- **Apply the dogfood cron change (pending approval).** The
-  cycle-6 mirror rehearsal proved the two-flag change to the
-  daily swarm anchor flow (`--attest-completeness` on ingest,
-  `--signer-isolation` on anchor, exit 3 as its own alert
-  class). It is deliberately not applied from a build cycle:
-  the live flow changes when Muse/Andrew say so.
 - **PyPI publication.** The package is release-ready (artifacts
   build, metadata checks pass, a clean-environment install runs
   the full demo); publishing needs the maintainer's PyPI token —
@@ -423,3 +464,16 @@ is real; so are the counterarguments, which are listed with the plan.
   alternative for evidence *collection*. It does not claim the
   run record itself is tamper-evident or verifiable off-AWS,
   offline, by a third party — that remains the wedge.
+- TrajeXY's Signet (commercial, launched 2026-12-16) pairs
+  pre-execution mandate checks with a customer-owned
+  hash-chained ledger — a new named peer on this axis, found
+  in the 2026-12-17 research refresh. It publishes no
+  artifacts AgentTrace could verify against yet; it joins the
+  watch list, and its gating half is the axis AgentTrace
+  deliberately does not occupy. The same refresh found
+  Tracekit and Logsiegel unchanged since the cycle-4 audit
+  (Tracekit still v1.8.2, its public witness still not
+  deployed), no integrity features shipped by the observability
+  incumbents, and the agent-governance bilateral receipt
+  profile still without a published example receipt — so
+  verify-receipt's declared gap stands as written.

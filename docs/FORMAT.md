@@ -348,3 +348,59 @@ whose work is recorded — with same-user key custody, the agent
 could in principle reach the key. Completeness and independence
 are operational claims; this format carries the cryptographic
 ones, and says so.
+
+## 9. Errata and clarifications (2026-12-17)
+
+This section exists because of a clean-room test of this document:
+an independent TypeScript verifier
+(`implementations/ts-verifier/`) was written from this spec and
+the conformance kit alone, without reading the reference
+implementation. It passes all 16 kit vectors — and it filed 26
+findings where the spec underdetermines behavior. The full text is
+`implementations/ts-verifier/SPEC-ERRATA.md` (E01–E26). The
+dispositions below are normative for the points they clarify;
+everything not pinned here or by the kit remains
+implementation-defined, and a conforming verifier must not claim
+the kit establishes more than it pins.
+
+First, the consolidated exit rule the findings asked for
+(§7.3's examples, made exhaustive). Exit 2 means verification
+**could not be performed**: malformed JSON or UTF-8, schema-gate
+failures of any class (missing fields, wrong types, unsupported
+schema version), unsupported anchor versions or algorithms,
+missing or unusable HMAC key material, inaccessible inputs.
+Exit 1 means verification **was performed and failed**: hash,
+linkage, sequence, signature, anchor-match, Merkle, or witness
+mismatches. Exit 0 is verified. The reference CLI's behavior on
+the three probed classes (missing field, malformed JSON,
+unsupported version — all exit 2) was re-confirmed empirically
+when this section was written.
+
+| ID | Disposition |
+|---|---|
+| E01 | **Clarified.** This document is the normative contract. References to the reference implementation are informative; disagreements are resolved by a versioned errata section — this one. |
+| E02 | **Clarified.** Parsing must preserve the integer/float distinction the canonical form serializes: integers are parsed exactly (arbitrary precision), decimal/exponent tokens as IEEE-754 binary64. An implementation that parses all numbers into binary64 will diverge on `1.0` vs `1` and on integers above 2^53. |
+| E03 | **Open.** Non-finite values (NaN, infinities, binary64 overflow such as `1e400`) are outside the pinned contract. Producers must not emit them; verifier behavior on encountering them is not yet pinned by a vector. |
+| E04 | **Open.** Duplicate member names in one object are not pinned. Producers must not emit them; common parsers (including the reference's) resolve last-value-wins, but no vector establishes this. |
+| E05 | **Clarified.** Schema-gate failures of every class are exit 2 (could not be performed), never reported as hash mismatches. Detail strings for classes beyond the unsupported-version message are implementation-defined. |
+| E06 | **Partly clarified.** The ordered checks of §§3.1/7.1/7.2 govern; which lexical constraints (e.g. the 64-lowercase-hex grammar) are enforced at the schema gate versus at their consuming check is implementation-defined, provided no malformed value can verify. |
+| E07 | **Clarified.** An empty store has no head triple; anchored verification of an empty store follows the §7.2 exception and nothing else. A zero-event anchor matches nothing by the ordinary rule. |
+| E08 | **Clarified.** On chain failure, `count` is the number of preceding valid events (the kit's reordered-events negative pins this: count 4, `broken_seq` 6). On success, `count` is the full length and `broken_seq` carries no value. |
+| E09 | **Clarified / implementation-defined.** Malformed JSON, invalid UTF-8, and non-object records are input errors, exit 2. A byte-order mark is not part of the format. Whether parsing is lazy (an earlier chain failure beats a later parse error) or eager is implementation-defined. |
+| E10 | **Implementation-defined.** Anchor structural validation beyond §§7.1's listed checks — its placement, check names, and diagnostics — is implementation-defined, provided invalid anchors cannot verify. |
+| E11 | **Partly clarified.** A record carries exactly one scope field for its version, as §§4.2/4.3 define. Store matching compares the anchor's scope array against the store's sorted distinct trace IDs. Uniqueness/cardinality rules beyond that are not pinned. |
+| E12 | **Out of scope here.** RFC 3161 token verification (token schema, trust store, time validation) is a separate profile, not part of this document's verifier contract. The `tsa` field's exclusion from the signed payload and its inclusion in witness digests are the contract here. |
+| E13 | **Partly clarified.** HMAC key material and its fingerprint are UTF-8 (§4.2). The length unit of the 16-character minimum and key-file whitespace handling are not pinned. A too-short or missing key is an exit-2 input failure. |
+| E14 | **Clarified.** Dispatch is by anchor `version`: 1–2 are HMAC (§4.2); 3 requires `sig_alg: "ed25519"`. Conflicting or unknown version/algorithm pairs cannot be performed (exit 2); there is no fallback algorithm. |
+| E15 | **Clarified (producer side).** Producers emit canonical padded standard base64 for Ed25519 keys (32 bytes) and signatures (64 bytes). Malformed encodings fail the stage that consumes them; fingerprint checks precede signature checks (§7.1). |
+| E16 | **Clarified.** Key pinning is an operator-trust layer outside the format verdict: an implementation may offer an expected-key check applied after signature verification. Key rotation is an operational policy, not a format rule. An unpinned pass establishes cryptographic consistency, not operator identity (§8). |
+| E17 | **Stricter permitted.** §5's fold against a trusted root is the pinned contract. A verifier may additionally bind `leaf_index`/`leaf_count` and path shape; doing so must never turn a pinned pass into a fail on kit vectors. |
+| E18 | **Stricter permitted.** §7.2's exact-match stage does not itself compare a present `merkle_root` against the store. A verifier may add that root-consistency subcheck on the selected anchor; a mismatch so found is a legitimate failure. |
+| E19 | **Implementation-defined.** Witness verification is the three cryptographic checks §6 lists, in order. Metadata cross-checks against anchor fields, a witness schema gate, and failure detail strings are implementation-defined. |
+| E20 | **Out of scope here.** Remote Rekor inclusion verification is a separate profile (see `ci/REKOR_WITNESS_SPEC.md` and `ci/REKOR_CHECKPOINT_SPEC.md`). §6's contract is the local witness chain; the §5 tree algorithm must never be reused for an RFC 6962 transparency tree. |
+| E21 | **Clarified.** An anchor log with zero anchor-kind entries verifies successfully with `anchors_checked` 0; §7.2's "no anchors" means zero anchor-kind entries, however many operational records the file holds. |
+| E22 | **Implementation-defined.** Exact-match success and no-match detail strings beyond the kit's pinned substrings are implementation-defined. The empty-store branch is evaluated only after the anchor log itself verifies. |
+| E23 | **Implementation-defined.** `last_good_anchor` population after a match (last signature-verified vs the matching anchor) is implementation-defined; `anchors_checked` is always the whole-log anchor count. |
+| E24 | **Clarified.** The consolidated exit table above governs: input/schema/unsupported/cannot-perform classes are exit 2; performed-and-failed classes are exit 1. Diagnostics must never include key material. |
+| E25 | **Implementation-defined.** CLI result serialization and check identifiers beyond the names §§3.1/7.1/7.2 pin are implementation-defined. |
+| E26 | **Implementation-defined.** Command composition (e.g. verifying a witness log together with a store) and cross-operation failure precedence are CLI conventions, not format contract. |

@@ -42,7 +42,7 @@ def gather(store_path, anchors_path=None, witness_path=None,
     file) — the same resolution `agenttrace verify` uses; Ed25519
     anchors ignore it entirely."""
     try:
-        chain = store_mod.verify(store_path)
+        chain, events = store_mod.verify_and_load_events(store_path)
     except (ValueError, TypeError, KeyError, AttributeError,
             RecursionError) as exc:
         # An unreadable record (malformed JSON, a schema this build
@@ -73,7 +73,6 @@ def gather(store_path, anchors_path=None, witness_path=None,
     }
     if not chain.ok:
         return report
-    events = store_mod.load_events(store_path)
     report["events"] = events
     if key is None:
         key = _hmac_key_or_none()

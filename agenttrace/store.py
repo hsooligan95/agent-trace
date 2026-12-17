@@ -88,6 +88,43 @@ def verify(path: str | Path) -> VerifyResult:
     return VerifyResult(True, len(lines), None, "chain intact")
 
 
+def verify_and_load_events(path: str | Path) -> tuple[VerifyResult, list[dict]]:
+    """Verify a store while retaining its validated events in one pass.
+
+    This is for consumers, such as evidence generation, that need both
+    the chain verdict and all events from the same just-read store.  On a
+    broken chain the events are deliberately discarded: callers must not
+    inspect unverified record content.
+    """
+    path = Path(path)
+    lines = [l for l in path.read_text(encoding="utf-8").splitlines()
+             if l.strip()]
+    events = []
+    prev = GENESIS
+    for i, line in enumerate(lines, start=1):
+        entry = json.loads(line)
+        validate_event(entry, stored=True)
+        if entry["seq"] != i:
+            return (VerifyResult(
+                False, len(lines), entry.get("seq", i),
+                f"seq discontinuity: position {i} holds seq {entry['seq']}"),
+                [])
+        if entry["prev_hash"] != prev:
+            return (VerifyResult(
+                False, len(lines), entry["seq"],
+                "prev_hash does not match the previous event's hash"),
+                [])
+        body = {k: v for k, v in entry.items() if k != "hash"}
+        if event_hash(body) != entry["hash"]:
+            return (VerifyResult(
+                False, len(lines), entry["seq"],
+                "hash mismatch: stored event content was altered"),
+                [])
+        events.append(entry)
+        prev = entry["hash"]
+    return VerifyResult(True, len(lines), None, "chain intact"), events
+
+
 def append_events(path: str | Path, events: list[dict]) -> int:
     """Validate and append pre-store events, extending the chain.
 

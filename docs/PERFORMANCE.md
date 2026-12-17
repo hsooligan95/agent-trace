@@ -120,6 +120,37 @@ floor of the current design; going below it means streaming
 verification/loading, which is a redesign, not a fix, and is not
 claimed here.
 
+## Addendum (2026-12-17): the last duplicate parse is gone
+
+The cycle-6 fix left `evidence.gather` itself doing two full
+passes — `store.verify` and then `store.load_events` — so one
+full parse remained duplicated. A follow-up profile (laptop,
+cProfile, 50k store amplified from the conformance record by the
+same cycling derivation) counted 100,002 `json.loads` calls per
+evidence run before the fix and 50,009 after: one full store
+parse plus the anchor/access-log records.
+
+**Fix.** `store.verify_and_load_events` verifies and retains the
+validated events in a single pass; on a broken chain it returns
+the identical `VerifyResult` and discards the events, so no
+caller can inspect unverified content. `evidence.gather` uses
+it. A regression test pins the helper's equivalence with the
+separate verify + load calls, and the generated pack is
+byte-identical to the pre-fix pack except its timestamp.
+
+**Measured effect** (this document's method — CLI wall-clock,
+median of 3, anchored configuration — on the development VM,
+2026-12-17, against the cycle-6 scale store with a scratch
+Ed25519 anchor log): 50k `evidence` **2.217 s before → 1.901 s
+after** (−14%). These two numbers are a paired comparison under
+identical conditions; they are not comparable to the table
+above, which was measured on 2026-12-16 under different machine
+load, and the table is left as originally recorded. The
+remaining passes — one verify-and-load, the anchor-log check,
+rendering — are the floor the cycle-6 note described; the
+profile's per-hotspot verdicts agree (every remaining hotspot
+is the required single pass or the required rendering work).
+
 ## Stated limits
 
 - Two sizes were measured (1,982 and 50,000 events). Growth between
