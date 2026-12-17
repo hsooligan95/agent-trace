@@ -355,7 +355,7 @@ is real; so are the counterarguments, which are listed with the plan.
   without reading the reference implementation. It passes all
   16 kit vectors — goldens byte-exact, the five negatives
   failing with their pinned check, seq, and detail — re-verified
-  independently against the working copy's kit, plus an 8-group
+  independently against the working copy's kit, plus a 9-group
   supplemental self-test covering behavior the kit does not pin
   (HMAC v1/v2, numeric edge cases, empty stores, exit codes).
   A pytest case now runs the kit against it wherever Node
@@ -383,6 +383,14 @@ is real; so are the counterarguments, which are listed with the plan.
   example, exit-code and failure-detail discipline, and a
   pre-flight checklist for claiming conformance. Every command
   printed in it was run in the lane before integration.
+- **Non-finite / duplicate-key rejection (2026-12-17)** — the
+  two errata the clean-room run left open (FORMAT.md §9 E03/E04)
+  are closed in both implementations: NaN/Infinity/binary64-
+  overflow values and duplicate JSON keys are exit-2 input
+  errors at load, verify, and append time, with 33 new tests.
+  Every bundled real record was scanned clean before the change
+  (46 files, 1,902 records), and the production swarm store and
+  the Roth record re-verified after it.
 - **Evidence one-pass fix (2026-12-17)** — the last duplicate
   full parse in evidence generation is gone:
   `store.verify_and_load_events` verifies and retains events in

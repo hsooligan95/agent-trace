@@ -53,9 +53,21 @@ test('canonical Unicode code-point sorting, escapes, JSON numbers, additional fi
     ['5e-324','5e-324'], ['1.7976931348623157e308','1.7976931348623157e+308']])
     assert.equal(canonical(parseJson(token)), expected);
   assert.throws(() => parseJson('1e400'), /non-finite/);
-  assert.equal(canonical(parseJson('{"x":1,"x":2}')), '{"x":2}');
   const extra = { ...first, extra: [false, null, 'x'] }; extra.hash = eventHash(extra);
   assert.equal(verifyChain([extra]).ok, true);
+});
+test('record JSON rejects non-finite numbers and duplicate keys at any depth', () => {
+  for (const token of ['NaN', 'Infinity', '-Infinity', '1e400', '-1e400'])
+    assert.throws(() => parseJson(`{"payload":{"values":[${token}]}}`));
+  for (const text of ['{"x":1,"x":2}', '{"payload":{"x":1,"x":2}}',
+    '{"payload":[{"x":1,"x":2}]}', '{"x":1,"\\u0078":2}',
+    '{"payload":{"x":1,"x":1}}', '{"__proto__":1,"__proto__":2}',
+    '{"payload":{"a\\"b":1,"a\\"b":2}}'])
+    assert.throws(() => parseJson(text), /duplicate JSON key/);
+  assert.equal(canonical(parseJson('{"x":1,"nested":{"x":2},"array":[{"x":3},{"x":4}]}')),
+    '{"array":[{"x":3},{"x":4}],"nested":{"x":2},"x":1}');
+  assert.equal(parseJson('{"text":"escaped \\\" braces {} [] and colon :"}').text,
+    'escaped " braces {} [] and colon :');
 });
 
 test('schema gate and chain failure order, exact details and counts', () => {
@@ -160,6 +172,23 @@ test('JSONL blanks, lazy parsing and CLI exits 0/1/2', () => {
     assert.equal(run([store]).status, 1);
     writeFileSync(store, JSON.stringify({ ...first, schema_version: '2' }));
     assert.equal(run([store]).status, 2);
+    const badRecords = [
+      '{"payload":{"values":[NaN]}}', '{"payload":{"values":[Infinity]}}',
+      '{"payload":{"values":[-Infinity]}}', '{"payload":{"values":[1e400]}}',
+      '{"payload":{"values":[-1e400]}}',
+      '{"payload":{"x":1,"x":2}}', '{"payload":[{"x":1,"\\u0078":2}]}',
+    ];
+    const witnessPath = join(temp, 'witness.jsonl');
+    for (const text of badRecords) {
+      writeFileSync(store, text);
+      assert.equal(run([store]).status, 2);
+      writeFileSync(store, JSON.stringify(first));
+      writeFileSync(anchors, text);
+      assert.equal(run([store, '--anchors', anchors, '--key-file', key]).status, 2);
+      writeFileSync(anchors, JSON.stringify(anchor([first], 1)));
+      writeFileSync(witnessPath, text);
+      assert.equal(run([store, '--anchors', anchors, '--witness', witnessPath, '--key-file', key]).status, 2);
+    }
     writeFileSync(store, Buffer.from([0xff]));
     assert.equal(run([store]).status, 2);
     assert.equal(run([]).status, 2);

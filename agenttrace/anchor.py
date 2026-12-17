@@ -50,6 +50,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import store as store_mod
+from .schema import parse_record
 
 ENV_VAR = "AGENTTRACE_SIGNING_KEY"
 MIN_KEY_CHARS = 16
@@ -273,7 +274,7 @@ def load_anchor_entries(path: str | Path) -> list[dict]:
     entries = []
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
-            entries.append(json.loads(line))
+            entries.append(parse_record(line))
     return entries
 
 

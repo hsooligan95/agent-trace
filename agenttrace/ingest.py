@@ -23,7 +23,7 @@ from pathlib import Path
 
 from . import decisions, store as store_mod
 from .redact import redact_events
-from .schema import new_event, validate_event
+from .schema import new_event, parse_record, validate_event
 
 
 def _read_json(path: str | Path):
@@ -31,7 +31,7 @@ def _read_json(path: str | Path):
 
 
 def _read_jsonl(path: str | Path) -> list[dict]:
-    return [json.loads(l) for l in
+    return [parse_record(l) for l in
             Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
 
 

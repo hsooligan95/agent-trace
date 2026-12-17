@@ -47,7 +47,7 @@ from pathlib import Path
 
 from . import ingest as ingest_mod
 from . import store as store_mod
-from .schema import new_event
+from .schema import new_event, parse_record
 
 
 def _now() -> str:
@@ -61,7 +61,7 @@ def _wrap_jsonl(path: Path, trace_id: str, source: str) -> list[dict]:
         if not line.strip():
             continue
         try:
-            obj = json.loads(line)
+            obj = parse_record(line)
         except json.JSONDecodeError:
             obj = None
         if isinstance(obj, dict) and ingest_mod._CORE_KEYS <= set(obj):

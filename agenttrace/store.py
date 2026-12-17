@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .redact import redact_events
-from .schema import validate_event
+from .schema import parse_record, validate_event
 
 GENESIS = "0" * 64
 
@@ -55,7 +55,7 @@ def load_events(path: str | Path) -> list[dict]:
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
-        events.append(validate_event(json.loads(line), stored=True))
+        events.append(validate_event(parse_record(line), stored=True))
     return events
 
 
@@ -71,7 +71,7 @@ def verify(path: str | Path) -> VerifyResult:
     lines = [l for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
     prev = GENESIS
     for i, line in enumerate(lines, start=1):
-        entry = json.loads(line)
+        entry = parse_record(line)
         # Schema gate first: an unknown version must fail loudly even here.
         validate_event(entry, stored=True)
         if entry["seq"] != i:
@@ -102,7 +102,7 @@ def verify_and_load_events(path: str | Path) -> tuple[VerifyResult, list[dict]]:
     events = []
     prev = GENESIS
     for i, line in enumerate(lines, start=1):
-        entry = json.loads(line)
+        entry = parse_record(line)
         validate_event(entry, stored=True)
         if entry["seq"] != i:
             return (VerifyResult(

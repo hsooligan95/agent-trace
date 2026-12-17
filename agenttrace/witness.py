@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import anchor as anchor_mod
 from . import store as store_mod
+from .schema import parse_record
 
 
 def anchor_digest(entry: dict) -> str:
@@ -31,7 +32,7 @@ def load_witness_entries(path: str | Path) -> list[dict]:
     path = Path(path)
     if not path.exists():
         return []
-    return [json.loads(line) for line in
+    return [parse_record(line) for line in
             path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 

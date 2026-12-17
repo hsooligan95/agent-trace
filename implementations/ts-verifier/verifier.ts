@@ -30,6 +30,21 @@ const result = (ok: boolean, detail: string, check: string, more: Partial<Result
   ({ ok, detail, check, exit_code: ok ? 0 : 1, ...more });
 
 export function parseJson(text: string): any {
+  // Scan structural tokens before JSON.parse discards repeated member names.
+  // Decode key strings so escaped and literal spellings compare identically.
+  const objects: (Set<string> | null)[] = [];
+  for (const match of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]:,]/g)) {
+    const token = match[0];
+    if (token === '{') objects.push(new Set());
+    else if (token === '[') objects.push(null);
+    else if (token === '}' || token === ']') objects.pop();
+    else if (token.startsWith('"') && /^\s*:/.test(text.slice(match.index + token.length))) {
+      const keys = objects.at(-1);
+      const key = JSON.parse(token);
+      if (keys?.has(key)) throw new VerificationError(`duplicate JSON key ${JSON.stringify(key)}`, 'input');
+      keys?.add(key);
+    }
+  }
   return JSON.parse(text, (_key, value, context) => {
     if (typeof value !== 'number') return value;
     const token = context.source;

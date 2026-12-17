@@ -10,6 +10,9 @@ false confidence, which is worse than no audit system.
 
 from __future__ import annotations
 
+import json
+import math
+
 SCHEMA_VERSION = "1"
 SUPPORTED_VERSIONS = frozenset({SCHEMA_VERSION})
 
@@ -67,6 +70,32 @@ class UnknownSchemaVersionError(SchemaError):
     """An event carries a schema_version this build does not support."""
 
 
+def _check_finite_numbers(value, path: str = "$") -> None:
+    if isinstance(value, float) and not math.isfinite(value):
+        raise SchemaError(f"non-finite number at {path}")
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _check_finite_numbers(item, f"{path}[{key!r}]")
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _check_finite_numbers(item, f"{path}[{index}]")
+
+
+def parse_record(text: str):
+    """Parse record JSON without discarding duplicate keys or non-finite values."""
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise SchemaError(f"duplicate JSON key {key!r}")
+            result[key] = value
+        return result
+
+    record = json.loads(text, object_pairs_hook=unique_object)
+    _check_finite_numbers(record)
+    return record
+
+
 def check_version(event: dict) -> None:
     version = event.get("schema_version")
     if version not in SUPPORTED_VERSIONS:
@@ -101,6 +130,7 @@ def validate_event(event: dict, *, stored: bool = False) -> dict:
     """
     if not isinstance(event, dict):
         raise SchemaError(f"event must be a dict, got {type(event).__name__}")
+    _check_finite_numbers(event)
     check_version(event)
     _check_fields(event, CORE_FIELDS, "event")
     for name, typ in OPTIONAL_FIELDS.items():

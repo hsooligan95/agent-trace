@@ -291,6 +291,115 @@ def test_verify_store_missing_and_directory(tmp_path):
     assert_clean_failure(["verify", "--store", str(tmp_path)], "verify")
 
 
+RECORD_JSON_ERRORS = [
+    ('{"values": [NaN]}', "non-finite number"),
+    ('{"values": [Infinity]}', "non-finite number"),
+    ('{"values": [-Infinity]}', "non-finite number"),
+    ('{"values": [1e400]}', "non-finite number"),
+    ('{"values": [-1e400]}', "non-finite number"),
+    ('{"probe": 1, "probe": 2}', "duplicate JSON key 'probe'"),
+    ('{"values": [{"probe": 1, "probe": 1}]}', "duplicate JSON key 'probe'"),
+    ('{"probe": 1, "\\u0070robe": 2}', "duplicate JSON key 'probe'"),
+]
+
+
+def _record_with_payload(payload_json):
+    from agenttrace import store
+    entry = json.loads(CONF_STORE.read_text().splitlines()[0])
+    entry["payload"] = json.loads(payload_json)
+    entry["hash"] = store.event_hash({k: v for k, v in entry.items() if k != "hash"})
+    # Preserve the offending source tokens, including duplicates and overflow.
+    return json.dumps(entry).replace(json.dumps(entry["payload"]), payload_json, 1) + "\n"
+
+
+@pytest.mark.parametrize("payload_json,detail", RECORD_JSON_ERRORS)
+def test_record_json_errors_exit_2(payload_json, detail, tmp_path):
+    target = tmp_path / "store.jsonl"
+    target.write_text(_record_with_payload(payload_json))
+    proc = run_cli(["verify", "--store", str(target)])
+    assert proc.returncode == 2, (proc.stdout, proc.stderr)
+    assert "cannot verify the record at" in proc.stderr
+    assert detail in proc.stderr
+    assert "Traceback" not in proc.stderr
+
+
+@pytest.mark.parametrize("payload_json,detail", RECORD_JSON_ERRORS)
+def test_record_json_errors_all_loaders(payload_json, detail, tmp_path):
+    from agenttrace import anchor, ingest, run, store, witness
+    from agenttrace.schema import SchemaError
+    target = tmp_path / "record.jsonl"
+    target.write_text(_record_with_payload(payload_json))
+    for load in (store.verify, store.verify_and_load_events, store.load_events,
+                 anchor.load_anchor_entries, witness.load_witness_entries,
+                 ingest.ingest_drop):
+        with pytest.raises(SchemaError) as exc:
+            load(target)
+        assert detail in str(exc.value)
+    with pytest.raises(SchemaError):
+        store.append_events(target, [])
+    with pytest.raises(SchemaError):
+        run._wrap_jsonl(target, "trace", "test")
+
+
+def test_duplicate_top_level_key_exit_2(tmp_path):
+    target = tmp_path / "store.jsonl"
+    raw = _record_with_payload('{"finite": 1}')
+    target.write_text(raw.replace('"seq": 1', '"seq": 1, "seq": 1', 1))
+    proc = run_cli(["verify", "--store", str(target)])
+    assert proc.returncode == 2, (proc.stdout, proc.stderr)
+    assert "duplicate JSON key 'seq'" in proc.stderr
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+@pytest.mark.parametrize("field", ["payload", "extra"])
+def test_append_refuses_nonfinite(value, field, tmp_path):
+    from agenttrace import store
+    from agenttrace.schema import SchemaError
+    entry = json.loads(CONF_STORE.read_text().splitlines()[0])
+    entry[field] = {"nested": [value]}
+    target = tmp_path / "store.jsonl"
+    with pytest.raises(SchemaError, match="non-finite number") as exc:
+        store.append_events(target, [entry])
+    assert f"['{field}']['nested'][0]" in str(exc.value)
+    assert not target.exists()
+
+
+def test_ingest_refuses_nonfinite(tmp_path):
+    from agenttrace import ingest
+    from agenttrace.schema import SchemaError
+    raw = json.loads((REPO / "samples/canary-verdict.json").read_text())
+    raw["extra"] = {"nested": [float("nan")]}
+    target = tmp_path / "canary.json"
+    target.write_text(json.dumps(raw))
+    with pytest.raises(SchemaError, match="non-finite number"):
+        ingest.ingest_canary_verdict(target)
+
+
+@pytest.mark.parametrize("payload_json,detail", RECORD_JSON_ERRORS)
+def test_anchor_record_json_errors_exit_2(payload_json, detail, tmp_path):
+    target = tmp_path / "anchors.jsonl"
+    target.write_text(_record_with_payload(payload_json))
+    proc = run_cli(["verify", "--store", str(CONF_STORE), "--anchors", str(target)])
+    assert proc.returncode == 2, (proc.stdout, proc.stderr)
+    assert detail in proc.stderr
+    assert "Traceback" not in proc.stderr
+
+
+def test_valid_record_json_unchanged(tmp_path):
+    from agenttrace import store
+    target = tmp_path / "store.jsonl"
+    target.write_text(_record_with_payload('{"nested": [{"x": 1}, {"x": 2}], "finite": 1e308}'))
+    before = target.read_bytes()
+    proc = run_cli(["verify", "--store", str(target)])
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    assert "Chain OK" in proc.stdout
+    result, events = store.verify_and_load_events(target)
+    assert result.ok
+    assert events == store.load_events(target)
+    assert store.event_hash({k: v for k, v in events[0].items() if k != "hash"}) == events[0]["hash"]
+    assert target.read_bytes() == before
+
+
 @pytest.mark.parametrize("pos_seed", range(12))
 def test_verify_store_seeded_byte_flips(pos_seed, tmp_path):
     raw = bytearray(DRILL_STORE.read_bytes())
