@@ -1,7 +1,7 @@
 {
-  "trace_id": "trace-drill-ff89539c",
-  "drill_date": "2026-12-17",
-  "generated_at": "2026-12-17T13:37:49+00:00",
+  "trace_id": "trace-drill-c00e52f3",
+  "drill_date": "2026-12-18",
+  "generated_at": "2026-12-18T13:10:23+00:00",
   "environment": "github-actions",
   "event_count": 117,
   "chain_ok": true,
@@ -46,16 +46,16 @@
   },
   "chain_anchor": {
     "anchored": true,
-    "trace_id": "trace-drill-ff89539c",
+    "trace_id": "trace-drill-c00e52f3",
     "event_count": 117,
-    "head": "c14e0c546dcf4bcb97983f895810f857243ba25f151bcbb4cb49896af1872163",
-    "signature": "e0fafedc5e604e7998f64acd1872bef78ec01d73445b85e43fb4b8a4af3a9e5c",
+    "head": "8c913671223d3c4f75c44baaa9ca470105ff1d99ddbf86b777450cafcf071b07",
+    "signature": "e49ef2a0fd53dec70831e4aaa083f18db52e2e8d1355cf05b915139ad01b5a77",
     "key_id": "5c465163df895e4b",
-    "anchored_at": "2026-12-17T13:37:49+00:00",
-    "anchors_total": 14
+    "anchored_at": "2026-12-18T13:10:23+00:00",
+    "anchors_total": 15
   },
   "ecosystem_smoke": {
-    "generated_at": "2026-12-17T13:37:49.516830+00:00",
+    "generated_at": "2026-12-18T13:10:23.545641+00:00",
     "passed": 9,
     "failed": 0,
     "all_pass": true,
@@ -64,49 +64,49 @@
         "repo": "cred-broker",
         "check": "venv + install + the repo's own pytest suite",
         "status": "pass",
-        "duration_s": 8.3
+        "duration_s": 8.2
       },
       {
         "repo": "context-vault",
         "check": "venv + install + the repo's own pytest suite",
         "status": "pass",
-        "duration_s": 8.8
+        "duration_s": 8.7
       },
       {
         "repo": "mission-control",
         "check": "venv + install + the repo's own pytest suite",
         "status": "pass",
-        "duration_s": 8.4
+        "duration_s": 8.1
       },
       {
         "repo": "rag-evaluation-harness",
         "check": "venv + install + the repo's own pytest suite",
         "status": "pass",
-        "duration_s": 15.7
+        "duration_s": 15.3
       },
       {
         "repo": "agent-flightsim",
         "check": "venv + install + the repo's own pytest suite",
         "status": "pass",
-        "duration_s": 16.5
+        "duration_s": 16.3
       },
       {
         "repo": "ato-in-a-box",
         "check": "venv + install + the repo's own pytest suite",
         "status": "pass",
-        "duration_s": 8.3
+        "duration_s": 8.1
       },
       {
         "repo": "agentcore-port",
         "check": "venv + install + the repo's own pytest suite",
         "status": "pass",
-        "duration_s": 14.8
+        "duration_s": 14.7
       },
       {
         "repo": "mcp-cloud-explorer",
         "check": "npm ci + build + the repo's own smoke script",
         "status": "pass",
-        "duration_s": 4.3
+        "duration_s": 3.8
       },
       {
         "repo": "pulumi-serverless-stack",
