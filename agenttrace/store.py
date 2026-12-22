@@ -29,7 +29,10 @@ GENESIS = "0" * 64
 
 
 def canonical(obj) -> str:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"))
+    try:
+        return json.dumps(obj, sort_keys=True, separators=(",", ":"))
+    except RecursionError:
+        raise ValueError("JSON nesting exceeds the supported depth") from None
 
 
 def event_hash(event_without_hash: dict) -> str:
@@ -52,7 +55,7 @@ def load_events(path: str | Path) -> list[dict]:
     """
     path = Path(path)
     events = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").split("\n"):
         if not line.strip():
             continue
         events.append(validate_event(parse_record(line), stored=True))
@@ -68,7 +71,7 @@ def verify(path: str | Path) -> VerifyResult:
     UnknownSchemaVersionError on an unsupported schema version.
     """
     path = Path(path)
-    lines = [l for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    lines = [l for l in path.read_text(encoding="utf-8").split("\n") if l.strip()]
     prev = GENESIS
     for i, line in enumerate(lines, start=1):
         entry = parse_record(line)
@@ -97,7 +100,7 @@ def verify_and_load_events(path: str | Path) -> tuple[VerifyResult, list[dict]]:
     inspect unverified record content.
     """
     path = Path(path)
-    lines = [l for l in path.read_text(encoding="utf-8").splitlines()
+    lines = [l for l in path.read_text(encoding="utf-8").split("\n")
              if l.strip()]
     events = []
     prev = GENESIS

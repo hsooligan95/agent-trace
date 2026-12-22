@@ -360,6 +360,8 @@ def _cmd_prove_impl(args) -> int:
                   "the signed anchor")
             return 1
         payload = anchor_mod._signature_payload(anchor_entry)
+        if anchor_entry.get("version") == 3 and anchor_entry.get("sig_alg") != "ed25519":
+            raise ValueError("version 3 anchors require sig_alg ed25519")
         if anchor_entry.get("sig_alg") == "ed25519":
             ok = anchor_mod._verify_ed25519(anchor_entry["public_key"],
                                             anchor_entry["signature"],

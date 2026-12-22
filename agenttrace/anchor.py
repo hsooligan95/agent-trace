@@ -272,7 +272,7 @@ def load_anchor_entries(path: str | Path) -> list[dict]:
     if not path.exists():
         return []
     entries = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").split("\n"):
         if line.strip():
             entries.append(parse_record(line))
     return entries

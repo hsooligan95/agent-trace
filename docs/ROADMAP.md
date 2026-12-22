@@ -21,6 +21,32 @@ is real; so are the counterarguments, which are listed with the plan.
   conformance kit adds a wrong-index proof and a validly signed
   wrong-root anchor; these pin verifier behavior, not the truth of
   the recorded events or the identity of a self-published signing key.
+- **Adversarial fuzz round 2 (2026-12-21)** — 151 new probes in
+  classes cycle 6 did not cover (deep nesting, oversized
+  structural integers and lengths, unicode canonicalization
+  edges, anchor-log ordering attacks) across every verifier
+  surface in both implementations. Five root causes fixed:
+  recursion exhaustion in the readers/schema/canonicalizer is
+  now a clean input error, never a traceback; a 6,000-digit
+  integer in a cost record crashed the cost CLI and now exits
+  2; the Python readers split records on LF only — literal
+  U+2028/U+2029 inside a JSON string previously split a valid
+  record mid-line (the TS verifier accepted the same records;
+  agreement is now 15/15 on the unicode battery); the TS
+  reader's whitespace trim silently discarded BOM-only lines,
+  a false empty-chain verification, now refused in both; and
+  `prove --check` accepted a v3 anchor whose `sig_alg` was
+  altered or missing whenever no HMAC key was available — the
+  exact keyless state an assessor runs in — now exit 2 before
+  dispatch. Bar after fixes: zero false VERIFIEDs, zero
+  hangs, zero tracebacks. Four semantic questions were probed
+  and deliberately left open (negative `witnesses_required`,
+  negative stored costs in the reader, witness echoed
+  metadata, `anchored_at` monotonicity): the spec does not
+  pin them, so no policy was invented.
+  (`tests/test_fuzz2_adversarial.py`) — DIFFERENTIATED: the
+  battery is shipped, and it keeps finding real bugs in the
+  seams between two implementations of one spec.
 
 - **Evidence pack + assessor bundle** — generated from a verification
   run; a broken record can only produce a NOT VERIFIED pack. Control

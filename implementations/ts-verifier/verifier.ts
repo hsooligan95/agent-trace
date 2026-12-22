@@ -60,7 +60,8 @@ export function* readJsonl(path: string): Generator<ObjectValue> {
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
   let position = 0;
   for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) continue;
+    // A BOM is not JSON whitespace, even on an otherwise blank line.
+    if (!line.trim() && !line.includes('\uFEFF')) continue;
     position++;
     let value: any;
     try { value = parseJson(line); }

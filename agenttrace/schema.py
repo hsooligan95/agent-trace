@@ -91,8 +91,15 @@ def parse_record(text: str):
             result[key] = value
         return result
 
-    record = json.loads(text, object_pairs_hook=unique_object)
-    _check_finite_numbers(record)
+    try:
+        record = json.loads(text, object_pairs_hook=unique_object)
+        _check_finite_numbers(record)
+    except RecursionError:
+        raise SchemaError("JSON nesting exceeds the supported depth") from None
+    except (SchemaError, json.JSONDecodeError):
+        raise
+    except ValueError as exc:
+        raise SchemaError(str(exc)) from None
     return record
 
 
@@ -130,7 +137,10 @@ def validate_event(event: dict, *, stored: bool = False) -> dict:
     """
     if not isinstance(event, dict):
         raise SchemaError(f"event must be a dict, got {type(event).__name__}")
-    _check_finite_numbers(event)
+    try:
+        _check_finite_numbers(event)
+    except RecursionError:
+        raise SchemaError("event nesting exceeds the supported depth") from None
     check_version(event)
     _check_fields(event, CORE_FIELDS, "event")
     for name, typ in OPTIONAL_FIELDS.items():

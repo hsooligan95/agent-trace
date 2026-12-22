@@ -33,7 +33,7 @@ def load_witness_entries(path: str | Path) -> list[dict]:
     if not path.exists():
         return []
     return [parse_record(line) for line in
-            path.read_text(encoding="utf-8").splitlines() if line.strip()]
+            path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def _witness_hash(record: dict) -> str:
