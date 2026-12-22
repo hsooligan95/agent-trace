@@ -254,6 +254,48 @@ def main(argv: list[str]) -> int:
                        "events match no anchor exactly",
     })
 
+    # 6. A validly signed exact-match anchor with the wrong root.
+    # Only the public key is written; the throwaway private key stays in memory.
+    wrong_root_key = anchor_mod.generate_ed25519_key()
+    wrong_root_anchor = dict(last_anchor)
+    wrong_root_anchor.pop("tsa", None)
+    wrong_root_anchor.update({
+        "prev_anchor_signature": None,
+        "key_id": anchor_mod.ed25519_key_id(wrong_root_key),
+        "public_key": anchor_mod.ed25519_public_b64(wrong_root_key),
+        "merkle_root": merkle_mod.root(hashes[:-1]),
+    })
+    wrong_root_anchor["signature"] = anchor_mod._sign_ed25519(
+        wrong_root_key, anchor_mod._signature_payload(wrong_root_anchor))
+    wrong_root_path = neg / "anchors-wrong-root.jsonl"
+    _write_jsonl(wrong_root_path, [wrong_root_anchor])
+    assert anchor_mod.verify_anchor_log(wrong_root_path).ok
+    vectors.append({
+        "id": "negative-wrong-root-anchor",
+        "check": "anchored_verify",
+        "store": "store.jsonl",
+        "anchors": "negatives/anchors-wrong-root.jsonl",
+        "expect": {"ok": False,
+                   "detail_contains": "merkle root does not match"},
+        "produced_by": "full-store exact-match anchor with the root of "
+                       "the count-1 prefix, signed by agenttrace.anchor."
+                       "_sign_ed25519 with a fresh throwaway key; "
+                       "verify_anchor_log succeeds",
+    })
+    # 7. The golden seq-42 proof with only its claimed index changed.
+    vectors.append({
+        "id": "negative-proof-wrong-index",
+        "check": "merkle_proof",
+        "store": "store.jsonl",
+        "anchors": "anchors.jsonl",
+        "anchor_index": len(anchors),
+        "seq": 42,
+        "proof": dict(proof, leaf_index=40),
+        "expect": {"ok": False, "root": proof["root"]},
+        "produced_by": "golden seq-42 proof from agenttrace.merkle.prove "
+                       "with leaf_index changed from 41 to 40; "
+                       "all other fields unchanged",
+    })
     manifest = {
         "kit": "agenttrace-format-conformance",
         "format_spec": "docs/FORMAT.md",

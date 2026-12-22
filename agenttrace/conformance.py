@@ -147,6 +147,10 @@ def _run_vector(kit: Path, vector: dict) -> VectorResult:
                 return VectorResult(vid, False,
                                     "proof root does not match the "
                                     "anchor's signed merkle_root")
+            if not expect["ok"]:
+                return VectorResult(vid, True,
+                                    f"seq {vector['seq']} proof refused "
+                                    "as pinned: it does not verify")
             return VectorResult(vid, True,
                                 f"seq {vector['seq']} proven against the "
                                 "signed anchor root")

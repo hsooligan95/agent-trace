@@ -227,10 +227,30 @@ the rest of the record.
 A proof is a JSON object:
 `{"leaf_index" (0-based), "leaf_hash", "siblings":
 [{"side": "left"|"right", "hash"}], "root", "leaf_count"}`.
-Verification folds the leaf upward — `side: "right"` means the
-sibling is the right input to the parent hash, `"left"` the
-reverse — and succeeds iff the fold reaches `root`. A proof is
-only as strong as the root's provenance: the root a verifier
+Verification folds the supplied leaf hash upward — `side: "right"`
+means the sibling is the right input to the parent hash, `"left"`
+the reverse. When either `leaf_index` or `leaf_count` is present,
+verification MUST also enforce all of these position-binding rules:
+
+- Both fields are integers (booleans excluded), `leaf_count >= 1`,
+  and `0 <= leaf_index < leaf_count`.
+- If `leaf_hash` is present in the proof, it equals the supplied
+  leaf hash.
+- `siblings` has exactly `ceil(log2(leaf_count))` steps, zero for
+  a single leaf.
+- Starting with index `leaf_index` and width `leaf_count`, each
+  step has side `"right"` for an even index and `"left"` for an
+  odd index. If the index is the unpaired last node of an odd-width
+  level, the side is `"right"` and the sibling hash equals the
+  current node hash. After folding the step, update the index to
+  `floor(index / 2)` and width to `ceil(width / 2)`.
+
+Any violation fails verification; malformed proofs are refused
+without raising an exception. When both position fields are absent,
+legacy fold-only verification is preserved, including ignoring a
+proof's optional `leaf_hash` in favor of the supplied leaf hash.
+In either mode the fold must reach `root`. A proof is only as
+strong as the root's provenance: the root a verifier
 trusts is the one inside a verified anchor (§4), never a root the
 prover supplies alongside the proof.
 
@@ -303,8 +323,16 @@ anchor.
    `anchor log: `.
 3. **Exact match** — some anchor whose scope equals the store's
    trace-id set, with `head` and `event_count` equal to the
-   store's, verifies the store. The scan covers the whole log and
-   the first exact match in file order is the one reported.
+   store's, is selected. The scan covers the whole log and
+   selects the first exact match in file order. If that entry
+   carries `merkle_root`, recompute the Merkle root over the
+   store's event hashes through its `event_count` and require
+   equality. A mismatch fails immediately with detail containing
+   `merkle root does not match`; do not scan later anchors or
+   continue to the extension check. If the root matches or is
+   absent, the store verifies with the existing success verdict.
+   Standalone anchor-log verification (§7.1) authenticates the
+   signed root but does not compare it with a store.
 4. **Extension** — otherwise, if the store's first
    `event_count`-of-some-anchor events reproduce that anchor's
    head and scope (checked newest anchor first), the verdict is
@@ -355,7 +383,7 @@ This section exists because of a clean-room test of this document:
 an independent TypeScript verifier
 (`implementations/ts-verifier/`) was written from this spec and
 the conformance kit alone, without reading the reference
-implementation. It passes all 16 kit vectors — and it filed 26
+implementation. It initially passed all 16 original kit vectors — and it filed 26
 findings where the spec underdetermines behavior. The full text is
 `implementations/ts-verifier/SPEC-ERRATA.md` (E01–E26). The
 dispositions below are normative for the points they clarify;
@@ -394,8 +422,8 @@ when this section was written.
 | E14 | **Clarified.** Dispatch is by anchor `version`: 1–2 are HMAC (§4.2); 3 requires `sig_alg: "ed25519"`. Conflicting or unknown version/algorithm pairs cannot be performed (exit 2); there is no fallback algorithm. |
 | E15 | **Clarified (producer side).** Producers emit canonical padded standard base64 for Ed25519 keys (32 bytes) and signatures (64 bytes). Malformed encodings fail the stage that consumes them; fingerprint checks precede signature checks (§7.1). |
 | E16 | **Clarified.** Key pinning is an operator-trust layer outside the format verdict: an implementation may offer an expected-key check applied after signature verification. Key rotation is an operational policy, not a format rule. An unpinned pass establishes cryptographic consistency, not operator identity (§8). |
-| E17 | **Stricter permitted.** §5's fold against a trusted root is the pinned contract. A verifier may additionally bind `leaf_index`/`leaf_count` and path shape; doing so must never turn a pinned pass into a fail on kit vectors. |
-| E18 | **Stricter permitted.** §7.2's exact-match stage does not itself compare a present `merkle_root` against the store. A verifier may add that root-consistency subcheck on the selected anchor; a mismatch so found is a legitimate failure. |
+| E17 | **Clarified (2026-12-21).** §5 requires integer position/count bounds, optional leaf-hash equality, exact tree height, position-consistent sides, and odd-node self-duplication when either position field is present. Both absent preserves legacy fold-only verification. The wrong-index negative pins refusal. |
+| E18 | **Clarified (2026-12-21).** §7.2 requires root consistency on the first exact match if `merkle_root` is present. A mismatch immediately fails with `merkle root does not match`, without scanning later anchors; an omitted root remains acceptable. The signed wrong-root negative pins refusal. |
 | E19 | **Implementation-defined.** Witness verification is the three cryptographic checks §6 lists, in order. Metadata cross-checks against anchor fields, a witness schema gate, and failure detail strings are implementation-defined. |
 | E20 | **Out of scope here.** Remote Rekor inclusion verification is a separate profile (see `ci/REKOR_WITNESS_SPEC.md` and `ci/REKOR_CHECKPOINT_SPEC.md`). §6's contract is the local witness chain; the §5 tree algorithm must never be reused for an RFC 6962 transparency tree. |
 | E21 | **Clarified.** An anchor log with zero anchor-kind entries verifies successfully with `anchors_checked` 0; §7.2's "no anchors" means zero anchor-kind entries, however many operational records the file holds. |

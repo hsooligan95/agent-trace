@@ -30,7 +30,7 @@ def test_kit_has_golden_and_negative_vectors():
     manifest = json.loads((KIT / "vectors.json").read_text(encoding="utf-8"))
     ids = [v["id"] for v in manifest["vectors"]]
     assert sum(1 for i in ids if i.startswith("golden-")) == 11
-    assert sum(1 for i in ids if i.startswith("negative-")) == 5
+    assert sum(1 for i in ids if i.startswith("negative-")) == 7
 
 
 def test_all_shipped_vectors_pass(kit_result):
@@ -43,7 +43,8 @@ def test_negative_vectors_fail_as_pinned(kit_result):
     by_id = {r.id: r for r in kit_result.results}
     for vid in ("negative-tampered-payload", "negative-reordered-events",
                 "negative-rechained-store", "negative-wrong-key-anchor",
-                "negative-truncated-store"):
+                "negative-truncated-store", "negative-wrong-root-anchor",
+                "negative-proof-wrong-index"):
         # The checker's PASS for a negative vector means the real
         # verifier refused the tampered record at the pinned place.
         assert by_id[vid].ok, (vid, by_id[vid].detail)
@@ -52,7 +53,7 @@ def test_negative_vectors_fail_as_pinned(kit_result):
 def test_cli_conformance_exit_zero(capsys):
     assert cli_main(["conformance", "--kit", str(KIT)]) == 0
     out = capsys.readouterr().out
-    assert "16/16 vectors pass" in out
+    assert "18/18 vectors pass" in out
 
 
 def test_checker_catches_unseen_tamper(tmp_path):

@@ -71,18 +71,38 @@ def verify_proof(leaf_hash: str, proof: dict) -> bool:
     if not isinstance(siblings, list) or \
             not isinstance(proof.get("root"), str):
         return False
+    positioned = "leaf_index" in proof or "leaf_count" in proof
+    if positioned:
+        index, width = proof.get("leaf_index"), proof.get("leaf_count")
+        if not isinstance(index, int) or isinstance(index, bool) or \
+                not isinstance(width, int) or isinstance(width, bool) or \
+                width < 1 or not 0 <= index < width:
+            return False
+        if "leaf_hash" in proof and proof["leaf_hash"] != leaf_hash:
+            return False
+        if len(siblings) != (width - 1).bit_length():
+            return False
     node = leaf_hash
     try:
         for step in siblings:
             if not isinstance(step, dict) or \
                     not isinstance(step.get("hash"), str):
                 return False
+            if positioned:
+                side = "right" if index % 2 == 0 else "left"
+                if step.get("side") != side or \
+                        (index % 2 == 0 and index + 1 == width and
+                         step["hash"] != node):
+                    return False
             if step.get("side") == "right":
                 node = _parent(node, step["hash"])
             elif step.get("side") == "left":
                 node = _parent(step["hash"], node)
             else:
                 return False
+            if positioned:
+                index //= 2
+                width = (width + 1) // 2
     except ValueError:
         return False
     return node == proof.get("root")

@@ -20,7 +20,9 @@ records the original's digest before and after the kit was built.
 - `negatives/` — the same record with one named tampering each:
   a bit-flipped payload (seq 10), two reordered events (seq 5/6),
   a fully rechained rewrite, an anchor whose public key was
-  substituted, and a store truncated to 200 events.
+  substituted, a store truncated to 200 events, and a validly signed
+  exact-match anchor with the wrong Merkle root. The manifest also
+  includes the golden seq-42 proof with only its leaf index changed.
 - `generate_vectors.py` — regenerates the whole kit from any real
   record directory: `python conformance/generate_vectors.py SRC [KIT]`.
   Every expected hash is computed by the AgentTrace library from the
@@ -35,7 +37,7 @@ PYTHONPATH=. python -m agenttrace.cli conformance --kit conformance
 ```
 
 It prints one `PASS`/`FAIL` line per vector and exits 0 only when
-all 16 vectors behave as pinned — golden vectors verify, negative
+all 18 vectors behave as pinned — golden vectors verify, negative
 vectors fail at the pinned check and seq.
 
 No private keys are in this kit, ever. The Ed25519 vector carries

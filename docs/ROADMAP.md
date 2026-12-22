@@ -15,6 +15,13 @@ is real; so are the counterarguments, which are listed with the plan.
 
 ## Shipped (December 2026)
 
+- **Format errata E17/E18 closure (2026-12-21)** — DIFFERENTIATED:
+  Python and TypeScript now enforce the specified proof position
+  binding and first-exact-anchor root consistency. The 18-vector
+  conformance kit adds a wrong-index proof and a validly signed
+  wrong-root anchor; these pin verifier behavior, not the truth of
+  the recorded events or the identity of a self-published signing key.
+
 - **Evidence pack + assessor bundle** — generated from a verification
   run; a broken record can only produce a NOT VERIFIED pack. Control
   mapping with declared gaps, failed runs, recorded cost, redaction
@@ -485,3 +492,22 @@ is real; so are the counterarguments, which are listed with the plan.
   incumbents, and the agent-governance bilateral receipt
   profile still without a published example receipt — so
   verify-receipt's declared gap stands as written.
+
+  Watch refresh (2026-12-21): Signet was read at the primary
+  source — a pre-execution mandate gate whose ledger publishes
+  no spec, no witness/anchoring, no signature scheme, no
+  erasure (the record is "permanent" by design), no cost
+  sealing and no evidence export; its ground is prevention,
+  the axis AgentTrace deliberately does not occupy, and a
+  patent filing covers that half. Two further names joined
+  the watch list: ZizkaDB (Product Hunt #1, 2026-12-20;
+  per-agent hash chain on Postgres with lineage, replay and
+  tombstone erasure — but the chain is **unkeyed**, no signing
+  at all by its own threat model, so anyone with database
+  write access can rebuild it) and SealedRun (a spec dated
+  2026-09-29 — Ed25519 + ML-DSA-65, Rekor/RFC 3161 anchors,
+  tombstone deletion, Python + TypeScript — the closest
+  spec-level shape match yet, with no verified release since;
+  watch, do not chase). Tracekit and Logsiegel are unchanged
+  again, and the bilateral profile still has no published
+  example receipt.

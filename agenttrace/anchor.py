@@ -546,6 +546,13 @@ def verify_against_anchors(store_path: str | Path,
                 isinstance(entry.get("event_count"), int) and \
                 not isinstance(entry.get("event_count"), bool) and \
                 entry["event_count"] == count:
+            if "merkle_root" in entry:
+                from . import merkle as merkle_mod
+                hashes = [e["hash"] for e in events[:entry["event_count"]]]
+                if merkle_mod.root(hashes) != entry["merkle_root"]:
+                    return AnchorResult(
+                        False, "anchor merkle root does not match the "
+                        "stored event hashes", log_result.anchors_checked, entry)
             return AnchorResult(
                 True,
                 f"chain intact and head anchored "

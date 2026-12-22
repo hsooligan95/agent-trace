@@ -277,6 +277,7 @@ event and anchor, independently recomputing the tree root.
   deliberately stricter than an unqualified fold-only interpretation.
 - **Should say:** specify whether proofs bind position and count; publish the
   complete verifier algorithm and negative metadata/path vectors.
+- **Resolved (2026-12-21):** FORMAT.md §5/§9 now require position binding when either position field is present, preserve legacy fold-only proofs when both are absent, and pin wrong-index refusal in the conformance kit.
 
 ### E18 — Merkle-root comparison absent from anchored checks
 
@@ -291,6 +292,7 @@ event and anchor, independently recomputing the tree root.
   verification authenticates root bytes but cannot compare them with a store.
 - **Should say:** add an explicit root-consistency subcheck for the selected
   exact match, with failure detail and historical/no-store rules.
+- **Resolved (2026-12-21):** FORMAT.md §7.2/§9 now require root consistency on the first exact anchor, immediate failure containing `merkle root does not match`, and the signed wrong-root conformance negative.
 
 ## §6 — Witness log
 

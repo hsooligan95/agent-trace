@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from agenttrace import anchor, store, witness
+from agenttrace import anchor, merkle, store, witness
 from agenttrace.cli import main as cli_main
 from agenttrace.schema import new_event
 
@@ -44,6 +44,42 @@ def test_v3_roundtrip_verifies_with_no_secret(tmp_path, ed_key):
     assert entry["key_id"] == anchor.ed25519_key_id(ed_key)
     result = anchor.verify_against_anchors(path, anchors)  # no key at all
     assert result.ok
+
+
+def test_v3_anchor_root_consistency(tmp_path, ed_key):
+    path = _store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    entry = anchor.anchor_store(path, anchors, alg="ed25519", ed25519_key=ed_key)
+    correct_root = entry["merkle_root"]
+    hashes = [e["hash"] for e in store.load_events(path)]
+    for root, expected_ok in ((merkle.root(hashes[:-1]), False),
+                              (correct_root, True)):
+        entry["merkle_root"] = root
+        entry["signature"] = anchor._sign_ed25519(
+            ed_key, anchor._signature_payload(entry))
+        anchors.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+        assert anchor.verify_anchor_log(anchors).ok
+        result = anchor.verify_against_anchors(path, anchors)
+        assert result.ok is expected_ok
+        if not expected_ok:
+            assert "merkle root does not match" in result.detail
+
+
+def test_v3_first_exact_wrong_root_is_final(tmp_path, ed_key):
+    path = _store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    entry = anchor.anchor_store(path, anchors, alg="ed25519", ed25519_key=ed_key)
+    entry["merkle_root"] = merkle.root(
+        [e["hash"] for e in store.load_events(path)][:-1])
+    entry["signature"] = anchor._sign_ed25519(
+        ed_key, anchor._signature_payload(entry))
+    anchors.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+    anchor.anchor_store(path, anchors, alg="ed25519", ed25519_key=ed_key)
+    assert anchor.verify_anchor_log(anchors).ok
+    result = anchor.verify_against_anchors(path, anchors)
+    assert not result.ok
+    assert "merkle root does not match" in result.detail
+    assert result.last_good_anchor == entry
 
 
 def test_v3_tampered_entry_fails(tmp_path, ed_key):

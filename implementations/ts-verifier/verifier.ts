@@ -272,23 +272,27 @@ export function merkleRoot(leaves: string[]): string {
 export function verifyMerkleProof(proof: ObjectValue, trustedRoot: string): Result {
   const fail = (detail: string) => result(false, detail, 'merkle_proof');
   if (!object(proof) || !HEX.test(trustedRoot) || typeof proof.leaf_hash !== 'string'
-      || !HEX.test(proof.leaf_hash) || !Array.isArray(proof.siblings)
-      || !integer(proof.leaf_index) || !integer(proof.leaf_count)
+      || !HEX.test(proof.leaf_hash) || !Array.isArray(proof.siblings)) return fail('invalid Merkle proof');
+  const positioned = Object.hasOwn(proof, 'leaf_index') || Object.hasOwn(proof, 'leaf_count');
+  if (positioned && (!integer(proof.leaf_index) || !integer(proof.leaf_count)
       || BigInt(proof.leaf_count) <= 0n || BigInt(proof.leaf_index) < 0n
-      || BigInt(proof.leaf_index) >= BigInt(proof.leaf_count)) return fail('invalid Merkle proof');
+      || BigInt(proof.leaf_index) >= BigInt(proof.leaf_count))) return fail('invalid Merkle proof');
   if (proof.root !== trustedRoot) return fail('proof root does not match the trusted anchor root');
-  let hash = proof.leaf_hash, index = BigInt(proof.leaf_index), width = BigInt(proof.leaf_count);
+  let hash = proof.leaf_hash, index = positioned ? BigInt(proof.leaf_index) : 0n,
+    width = positioned ? BigInt(proof.leaf_count) : 0n;
   for (const sibling of proof.siblings) {
-    if (width <= 1n || !object(sibling) || typeof sibling.hash !== 'string' || !HEX.test(sibling.hash))
+    if ((positioned && width <= 1n) || !object(sibling) || typeof sibling.hash !== 'string' || !HEX.test(sibling.hash))
       return fail('invalid Merkle proof sibling');
-    const side = index % 2n === 0n ? 'right' : 'left';
-    if (sibling.side !== side || (index % 2n === 0n && index + 1n === width && sibling.hash !== hash))
+    const side = sibling.side;
+    if (side !== 'right' && side !== 'left') return fail('invalid Merkle proof sibling');
+    if (positioned && (side !== (index % 2n === 0n ? 'right' : 'left')
+        || (index % 2n === 0n && index + 1n === width && sibling.hash !== hash)))
       return fail('Merkle proof path does not match leaf position');
     hash = sha256(Buffer.concat((side === 'right' ? [hash, sibling.hash] : [sibling.hash, hash])
       .map(h => Buffer.from(h, 'hex'))));
     index /= 2n; width = (width + 1n) / 2n;
   }
-  if (width !== 1n || hash !== trustedRoot) return fail('Merkle proof root mismatch');
+  if ((positioned && width !== 1n) || hash !== trustedRoot) return fail('Merkle proof root mismatch');
   return result(true, 'Merkle inclusion verified', 'merkle_proof', { root: hash });
 }
 
@@ -310,7 +314,7 @@ export function verifyAgainstAnchors(events: Iterable<ObjectValue>, entries: Ite
   for (const anchor of anchors) {
     if (equalInteger(anchor.event_count, store.length) && anchor.head === head.head && scopeMatches(anchor, head)) {
       if (Object.hasOwn(anchor, 'merkle_root') && merkleRoot(store.map(e => e.hash)) !== anchor.merkle_root)
-        return result(false, 'anchor Merkle root does not match the stored event hashes', 'merkle_root', meta);
+        return result(false, 'anchor merkle root does not match the stored event hashes', 'merkle_root', meta);
       return result(true, 'store head is anchored', 'anchor_match', { ...meta, last_good_anchor: anchor });
     }
   }

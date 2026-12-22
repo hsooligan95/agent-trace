@@ -807,7 +807,7 @@ agenttrace conformance --interop [--kit DIR]
 ```
 
 Runs the conformance kit in `conformance/` (the format spec is
-`docs/FORMAT.md`): 16 vectors whose golden expectations derive from
+`docs/FORMAT.md`): 18 vectors whose golden expectations derive from
 a real 314-event record — event hashes, the head hash, a Merkle
 inclusion proof checked against the anchor's signed root, an
 Ed25519 anchor vector (public key only) — plus five negative

@@ -115,7 +115,7 @@ node implementations/ts-verifier/run-vectors.ts
 
 It accepts an optional kit directory as its first argument, resolves the
 default kit itself, prints one line per vector, and exits successfully only for
-16/16 passing vectors.
+18/18 passing vectors.
 
 ## Worked example: `implementations/ts-verifier/`
 
@@ -161,7 +161,7 @@ stops.
 
 ## Pre-flight before claiming conformance
 
-- [ ] All 16 kit vectors pass.
+- [ ] All 18 kit vectors pass.
 - [ ] Every negative fixture fails, not with exit 2, and matches its pinned
   detail and sequence where the manifest supplies them.
 - [ ] Canonicalization has token-aware numeric parsing, including integers

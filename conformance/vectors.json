@@ -222,6 +222,74 @@
         "detail_contains": "extends the anchored head by 40"
       },
       "produced_by": "store cut to its first 200 events; the prefix chain is intact, so only agenttrace.anchor.verify_against_anchors can (and must) refuse it \u2014 it reports the cut store as an unanchored extension of the seq-160 anchor, because 200 events match no anchor exactly"
+    },
+    {
+      "id": "negative-wrong-root-anchor",
+      "check": "anchored_verify",
+      "store": "store.jsonl",
+      "anchors": "negatives/anchors-wrong-root.jsonl",
+      "expect": {
+        "ok": false,
+        "detail_contains": "merkle root does not match"
+      },
+      "produced_by": "full-store exact-match anchor with the root of the count-1 prefix, signed by agenttrace.anchor._sign_ed25519 with a fresh throwaway key; verify_anchor_log succeeds"
+    },
+    {
+      "id": "negative-proof-wrong-index",
+      "check": "merkle_proof",
+      "store": "store.jsonl",
+      "anchors": "anchors.jsonl",
+      "anchor_index": 5,
+      "seq": 42,
+      "proof": {
+        "leaf_index": 40,
+        "leaf_hash": "081e22988e4f1ae398132b394a44f83784fbc32e9bc4f0e5a2a113f3be6297ac",
+        "siblings": [
+          {
+            "side": "left",
+            "hash": "120283f00ec427eb8925fdc49bc4e60b7dfe3655c08a8e369c81f674b60e8242"
+          },
+          {
+            "side": "right",
+            "hash": "44116ba58a884ca7ddf70b90af844ba14ac5484d71a8892b9c29ac62eeae873f"
+          },
+          {
+            "side": "right",
+            "hash": "3a93430cbd1b9e38536f8542d9058b7ce926f5723a0cd71db85cd5f44aff9569"
+          },
+          {
+            "side": "left",
+            "hash": "b014bd6b24b33abead876d2e61b4ec9e68bb8d29985120bd33d8f4df0544b852"
+          },
+          {
+            "side": "right",
+            "hash": "72343e30bf2822c3f6474f3bc6c1f1375b5fb0fb59b04613fd08c34441791346"
+          },
+          {
+            "side": "left",
+            "hash": "0a4ac1e47ad300717381cf23d4fae2f21007ecec777505c7ecc89395306c8761"
+          },
+          {
+            "side": "right",
+            "hash": "db5e9c7f93e89b9ded44221a73122132a28d5075537095fe48b8b0c106d3b671"
+          },
+          {
+            "side": "right",
+            "hash": "9d63def99656eb00d510facf13355a289f03cb50835f3bfe1f6d04dd3645658a"
+          },
+          {
+            "side": "right",
+            "hash": "00013ecd22e498382732d2d86263fdab48e44c740b6c3e36130a355fd56288cb"
+          }
+        ],
+        "root": "66adc52fb8bdffce9c44ea29ed5cffc5346cdca3335e205cb87a1c4404c625ac",
+        "leaf_count": 314
+      },
+      "expect": {
+        "ok": false,
+        "root": "66adc52fb8bdffce9c44ea29ed5cffc5346cdca3335e205cb87a1c4404c625ac"
+      },
+      "produced_by": "golden seq-42 proof from agenttrace.merkle.prove with leaf_index changed from 41 to 40; all other fields unchanged"
     }
   ]
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHmac, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -142,6 +142,31 @@ test('Merkle zero/single/odd trees, index binding, trusted-root and path rejecti
   assert.equal(verifyMerkleProof({ leaf_index: 0, leaf_count: 1, leaf_hash: a, root: a, siblings: [] }, a).ok, true);
 });
 
+test('E17/E18 negative proof, legacy fold and first exact anchor root consistency', () => {
+  const manifest = parseJson(readFileSync(new URL('../../conformance/vectors.json', import.meta.url), 'utf8'));
+  const golden = manifest.vectors.find((v: ObjectValue) => v.id === 'golden-merkle-proof-seq-42');
+  const negative = manifest.vectors.find((v: ObjectValue) => v.id === 'negative-proof-wrong-index');
+  assert.equal(verifyMerkleProof(golden.proof, golden.expect.root).ok, true);
+  assert.equal(verifyMerkleProof(negative.proof, negative.expect.root).ok, false);
+  assert.equal(verifyMerkleProof(drop(negative.proof, 'leaf_index', 'leaf_count'), negative.expect.root).ok, true);
+  for (const field of ['leaf_index', 'leaf_count']) {
+    assert.equal(verifyMerkleProof(drop(golden.proof, field), golden.expect.root).ok, false);
+    assert.equal(verifyMerkleProof({ ...golden.proof, [field]: true }, golden.expect.root).ok, false);
+  }
+  assert.equal(verifyMerkleProof({ ...golden.proof, leaf_count: 1 }, golden.expect.root).ok, false);
+  const store = [first, second];
+  const correct = anchor(store);
+  assert.equal(verifyAgainstAnchors(store, [correct]).ok, true);
+  const wrong = resign({ ...correct, merkle_root: merkleRoot([first.hash]) });
+  const later = anchor(store, 3, wrong.signature);
+  assert.equal(verifyAnchorLog([wrong, later]).ok, true);
+  for (const log of [[wrong], [wrong, later]]) {
+    const checked = verifyAgainstAnchors(store, log);
+    assert.equal(checked.ok, false);
+    assert.equal(checked.exit_code, 1);
+    assert.match(checked.detail, /merkle root does not match/);
+  }
+});
 test('witness chain, anchor verification, digest order; complete tsa included in digest', () => {
   const a = anchor([first]), w = witness(a), w2 = witness(a, w.witness_hash);
   assert.equal(verifyWitness([w, w2], [a]).ok, true);
