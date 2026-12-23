@@ -5,3 +5,6 @@ __pycache__/
 drill/output/
 dashboard/live-store.jsonl
 *.db
+
+# Graphify knowledge graph output
+graphify-out/
