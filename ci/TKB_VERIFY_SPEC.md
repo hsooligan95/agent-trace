@@ -80,6 +80,10 @@ Checkpoint (`checkpoints/<size>.note`, C2SP signed note):
   whose cosignature does not verify FAILS the bundle; unpinned
   witness lines are ignored. The number of verified pinned
   cosignatures must meet the trust file's `witnesses_required`.
+  `witnesses_required` must be a non-negative integer: a negative
+  value is a trust-config input error (the verifier refuses the
+  config), never a trivially satisfied quorum (decided 2026-12-23,
+  backlog O01).
 
 Merkle inclusion (`proofs/records.json`):
 - RFC 6962 / RFC 9162 tree over the log: leaf hash =

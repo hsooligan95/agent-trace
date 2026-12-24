@@ -448,6 +448,9 @@ def verify_bundle(bundle_path, trust_path) -> BundleVerdict:
             isinstance(witnesses_required, bool):
         raise ValueError("trust config unusable: its "
                          "witnesses_required is not an integer")
+    if witnesses_required < 0:
+        raise ValueError("trust config unusable: its "
+                         "witnesses_required is negative")
     pinned_record_keys = None
     if trust.get("record_keys") is not None:
         pinned_record_keys = {}

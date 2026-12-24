@@ -40,10 +40,12 @@ is real; so are the counterarguments, which are listed with the plan.
   exact keyless state an assessor runs in — now exit 2 before
   dispatch. Bar after fixes: zero false VERIFIEDs, zero
   hangs, zero tracebacks. Four semantic questions were probed
-  and deliberately left open (negative `witnesses_required`,
-  negative stored costs in the reader, witness echoed
-  metadata, `anchored_at` monotonicity): the spec does not
-  pin them, so no policy was invented.
+  and deliberately left open (negative stored costs in the
+  reader, witness echoed metadata, `anchored_at`
+  monotonicity): the spec does not pin them, so no policy was
+  invented. One has since been decided: a negative
+  `witnesses_required` is a trust-config input error, pinned
+  in ci/TKB_VERIFY_SPEC.md (2026-12-23).
   (`tests/test_fuzz2_adversarial.py`) — DIFFERENTIATED: the
   battery is shipped, and it keeps finding real bugs in the
   seams between two implementations of one spec.

@@ -154,6 +154,30 @@ def test_swapped_checkpoint_fails_the_checkpoint_check(tmp_path):
             for name, ok, _ in v.checks)
 
 
+def _trust_with(tmp_path, **overrides):
+    trust = json.loads(V2_TRUST.read_text())
+    trust.update(overrides)
+    target = tmp_path / "trust.json"
+    target.write_text(json.dumps(trust))
+    return target
+
+
+def test_negative_witnesses_required_is_a_trust_input_error(tmp_path):
+    # O01 (fuzz round 2, decided 2026-12-23): a negative threshold
+    # would be trivially satisfied by zero cosignatures, silently
+    # disabling the witness quorum — it is a trust-config input
+    # error, never a satisfied quorum.
+    target = _trust_with(tmp_path, witnesses_required=-1)
+    with pytest.raises(ValueError, match="negative"):
+        tkb.verify_bundle(FIX / "closed.tkb", target)
+
+
+def test_negative_witnesses_required_cli_exits_2(tmp_path):
+    target = _trust_with(tmp_path, witnesses_required=-1)
+    assert main(["verify-bundle", str(FIX / "closed.tkb"),
+                 "--trust", str(target)]) == 2
+
+
 def test_cli_exit_codes(tmp_path):
     assert main(["verify-bundle", str(FIX / "closed.tkb"),
                  "--trust", str(V2_TRUST)]) == 0
