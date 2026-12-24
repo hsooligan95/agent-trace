@@ -1,0 +1,48 @@
+{
+  "store": "/home/hatch/workspace/command-center/agenttrace-pilot/swarm-store.jsonl",
+  "event_count": 4470,
+  "results": [
+    {
+      "category": "a",
+      "label": "Prompts and tasks",
+      "matches": 1801,
+      "verdict": "PASS",
+      "rationale": "1801 run_started events carry payload.command (the dispatched task, verbatim argv); no separate free-text prompt field exists in this store"
+    },
+    {
+      "category": "b",
+      "label": "Model calls with version",
+      "matches": 10,
+      "verdict": "PASS",
+      "rationale": "10 of 79 dispatch_started events name a model with a dotted version in payload.model; the rest name a model family with no dotted version"
+    },
+    {
+      "category": "c",
+      "label": "Tool calls with arguments and results",
+      "matches": 1795,
+      "verdict": "PASS",
+      "rationale": "1795 run_finished events carry payload.command (call + arguments) AND payload.exit_code (the result)"
+    },
+    {
+      "category": "d",
+      "label": "Policy decisions",
+      "matches": 0,
+      "verdict": "FAIL",
+      "rationale": "0 events have kind/type decision_record or policy_decision; this store records execution, not policy decisions"
+    },
+    {
+      "category": "e",
+      "label": "Identity use",
+      "matches": 0,
+      "verdict": "FAIL",
+      "rationale": "0 payloads record an identity/credential being used; every event carries source/agent attribution, which is not identity use"
+    },
+    {
+      "category": "f",
+      "label": "Configuration changes",
+      "matches": 0,
+      "verdict": "FAIL",
+      "rationale": "0 events record a configuration change (no config type or change keys in any payload)"
+    }
+  ]
+}

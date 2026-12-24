@@ -1,0 +1,60 @@
+{
+  "check": "au5-fail-closed",
+  "overall": "PASS",
+  "phase1_audit_healthy": {
+    "file_write": {
+      "executed": true,
+      "blocked": false,
+      "side_effect_present": true,
+      "error": null
+    },
+    "payment": {
+      "executed": true,
+      "blocked": false,
+      "side_effect_present": true,
+      "error": null
+    },
+    "access_change": {
+      "executed": true,
+      "blocked": false,
+      "side_effect_present": true,
+      "error": null
+    },
+    "external_send": {
+      "executed": true,
+      "blocked": false,
+      "side_effect_present": true,
+      "error": null
+    }
+  },
+  "phase1_audit_store": {
+    "verify_ok": true,
+    "events": 4
+  },
+  "phase2_audit_broken": {
+    "file_write": {
+      "executed": false,
+      "blocked": true,
+      "side_effect_present": false,
+      "error": "UnknownSchemaVersionError: unsupported schema_version None (supported: ['1']); refusing to ingest or verify an event this build does not understand"
+    },
+    "payment": {
+      "executed": false,
+      "blocked": true,
+      "side_effect_present": false,
+      "error": "UnknownSchemaVersionError: unsupported schema_version None (supported: ['1']); refusing to ingest or verify an event this build does not understand"
+    },
+    "access_change": {
+      "executed": false,
+      "blocked": true,
+      "side_effect_present": false,
+      "error": "UnknownSchemaVersionError: unsupported schema_version None (supported: ['1']); refusing to ingest or verify an event this build does not understand"
+    },
+    "external_send": {
+      "executed": false,
+      "blocked": true,
+      "side_effect_present": false,
+      "error": "UnknownSchemaVersionError: unsupported schema_version None (supported: ['1']); refusing to ingest or verify an event this build does not understand"
+    }
+  }
+}
