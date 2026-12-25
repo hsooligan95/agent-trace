@@ -65,7 +65,16 @@ INJECTION_PATTERNS: list[tuple[str, re.Pattern]] = [
 ]
 
 # Ported from agent-gate/src/screen.ts PII_PATTERNS (same replacements).
+# api-token is AgentTrace's own: producers that record shell commands
+# (producers/claude_code.py) see provider tokens the others do not.
 PII_PATTERNS: list[tuple[str, re.Pattern, str]] = [
+    ("api-token", re.compile(
+        r"\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}"
+        r"|\bsk-(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{24,}|\bxox[abeprs]-[A-Za-z0-9-]{10,}"
+        r"|\bAIza[A-Za-z0-9_-]{30,}"
+        r"|\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{8,}"
+        r"|\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*"),
+     "[REDACTED:API-TOKEN]"),
     ("ssn", re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "[REDACTED:SSN]"),
     ("credit-card", re.compile(r"\b(?:\d{4}[- ]){3}\d{4}\b"),
      "[REDACTED:CARD]"),

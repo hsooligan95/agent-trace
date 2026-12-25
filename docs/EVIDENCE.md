@@ -3,7 +3,9 @@
 You have been handed a record of what someone's agents did, and asked
 to trust it. This page is how you check it instead. You need no
 account with the operator, and — when the record uses public-key
-(Ed25519) anchors — no secret of theirs.
+(Ed25519) anchors — no secret of theirs. You do need one thing from
+them by a separate route: their signing key id. Without it you can show
+the record is consistent, but not who signed it.
 
 Short version: verification is recomputation. You re-run the math on
 the files you were given. If the record was altered after it was
@@ -65,7 +67,8 @@ That is what check 2 is for.
 ### 2. The signed head — is this the record that was signed?
 
 ```bash
-agenttrace verify --store <store.jsonl> --anchors <anchors.jsonl>
+agenttrace verify --store <store.jsonl> --anchors <anchors.jsonl> \
+    --require-key <key id you obtained separately>
 ```
 
 Expected:
@@ -73,6 +76,7 @@ Expected:
 ```
 Chain OK — N events, every hash verified.
 Anchor OK — chain intact and head anchored (N events, head …, anchored <date>)
+Signer OK — every anchor is signed by a required key (…).
 ```
 
 The anchor log holds signed statements of the form "at this time,
@@ -91,11 +95,12 @@ Other outcomes you may see, and what they mean:
 | `no anchor matches this store's head` | The record in front of you is not the record that was signed — it was rewritten, or never anchored. Do not accept it. |
 | `store is empty but the anchor log records N anchored event(s)` | Events that were signed for are gone. Treat as deleted history. |
 
-**Check the fingerprint.** For Ed25519 (version 3) anchors, each
-anchor entry carries its public key and a `key_id`. The `key_id` of
-the anchors must equal the fingerprint you obtained out-of-band. If
-it does not, the record was signed under a different key than the one
-you were told to trust — stop there.
+**Do not skip the key.** Each Ed25519 (version 3) anchor carries its own
+public key, so a record that was rewritten and re-signed with somebody
+else's key passes every other check here. `Signer MISMATCH` means exactly
+that: valid signatures, wrong signer. Stop there. `Signer NOT
+AUTHENTICATED` means you left `--require-key` out. More in
+[SIGNER.md](SIGNER.md).
 
 **About HMAC (version 1/2) anchors.** These are signed with a shared
 secret, so verifying them requires the secret itself. If the record
@@ -137,9 +142,8 @@ agenttrace witness --anchors <anchors.jsonl> --check-rekor
 
 Expected: `Rekor OK` per record — the fetched entry binds to the
 same anchor payload and signature, and its RFC 6962 inclusion
-proof verifies against the live tree. (The checkpoint signature
-on the tree head is not verified; that gap is declared in
-ci/REKOR_WITNESS_SPEC.md.)
+proof and the log's signature on the tree head verify against the
+live log.
 
 Two more things worth asking for, both derivable from the record
 itself: the **decision-provenance graph** (`agenttrace

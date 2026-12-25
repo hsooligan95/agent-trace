@@ -251,6 +251,8 @@ the wrapper is not included in the fingerprint.
   run establishes only cryptographic consistency.
 - **Should say:** separate cryptographic verification from operator trust,
   define the optional pin input and its failure, and describe rotation policy.
+- **Resolved (2026-12-25):** FORMAT.md §7.4 makes the required-key check part of
+  the contract, accepts several keys for rotation, and pins it with two vectors.
 
 ## §4.4 — Failure records
 
@@ -312,6 +314,8 @@ empty-witness failure are implementable as written.
 - **Should say:** publish a witness schema, skip/reject policy, whether metadata
   equality is required, and exact results with their check order. If a kind or
   metadata check is intended, make it normative rather than implied by examples.
+- **Resolved (2026-12-25):** FORMAT.md §6 step 4 requires the copied fields to equal
+  the named anchor's; pinned by `negative-witness-metadata`.
 
 ### E20 — Rekor inclusion proof is mentioned but not specified
 

@@ -41,10 +41,12 @@ all three versions. See ci/ASYMMETRIC_ANCHOR_SPEC.md.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
 import os
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -53,6 +55,7 @@ from . import store as store_mod
 from .schema import parse_record
 
 ENV_VAR = "AGENTTRACE_SIGNING_KEY"
+REQUIRE_ENV_VAR = "AGENTTRACE_REQUIRE_KEY"
 MIN_KEY_CHARS = 16
 
 
@@ -62,6 +65,74 @@ class AnchorResult:
     detail: str = ""
     anchors_checked: int = 0
     last_good_anchor: dict | None = None
+    # Machine-readable outcome. Callers branch on this, never on
+    # `detail`: detail can echo text from the file being judged.
+    # verified / extension / signer_mismatch / needs_key / failed
+    state: str = ""
+    # key_ids whose signatures verified, in first-seen order
+    signers: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        if not self.state:
+            self.state = "verified" if self.ok else "failed"
+
+
+def required_signers(value=None) -> frozenset[str] | None:
+    """Normalise the key(s) a verifier insists on; None means no pin.
+
+    Each key is a 16-hex key_id, or the full Ed25519 public key as
+    base64 or 64 hex. The full key is the stronger pin: a key_id is
+    only 64 bits of its hash. Anything else raises -- a pin that
+    cannot be read must never act like no pin.
+    """
+    if value is None:
+        return None
+    if isinstance(value, frozenset):
+        return value
+    out = set()
+    for raw in ([value] if isinstance(value, str) else value):
+        text = raw.strip()
+        if re.fullmatch(r"[0-9a-fA-F]{16}|[0-9a-fA-F]{64}", text):
+            out.add(text.lower())
+            continue
+        try:
+            public = base64.b64decode(text, validate=True)
+        except ValueError:
+            public = b""
+        if len(public) != 32:
+            raise ValueError(
+                f"required key {text!r} is not a 16-character key id "
+                f"or an Ed25519 public key (base64 or 64 hex)")
+        out.add(public.hex())
+    if not out:
+        raise ValueError("no required key given")
+    return frozenset(out)
+
+
+def required_signers_from_env() -> frozenset[str] | None:
+    """The ambient pin: AGENTTRACE_REQUIRE_KEY, comma-separated."""
+    raw = os.environ.get(REQUIRE_ENV_VAR, "")
+    return required_signers(raw.split(",")) if raw.strip() else None
+
+
+def signer_allowed(entry: dict, required: frozenset[str] | None) -> bool:
+    """Whether an entry whose signature ALREADY verified was signed by
+    a required key. No pin allows everything."""
+    if required is None or entry.get("key_id") in required:
+        return True
+    return (entry.get("sig_alg") == "ed25519" and
+            base64.b64decode(entry["public_key"]).hex() in required)
+
+
+def signer_status(result: AnchorResult, required) -> str:
+    """One line saying whether anyone checked WHO signed."""
+    who = ", ".join(result.signers) or "none"
+    if required is None:
+        return (f"NOT AUTHENTICATED — signed by key {who}, but no required "
+                f"key was given, so a record re-signed by someone else "
+                f"would also pass. Get the key id from the operator by "
+                f"another route and pass --require-key.")
+    return f"OK — every anchor is signed by a required key ({who})."
 
 
 def key_from_env() -> str:
@@ -278,17 +349,24 @@ def load_anchor_entries(path: str | Path) -> list[dict]:
     return entries
 
 
-def verify_anchor_log(path: str | Path, key: str | None = None) -> AnchorResult:
+def verify_anchor_log(path: str | Path, key: str | None = None, *,
+                      require_key=None) -> AnchorResult:
     """Verify every anchor signature and the log's internal chaining.
 
     Per-entry dispatch: Ed25519 entries (v3) verify with the public
-    key embedded in the entry — no secret needed. HMAC entries
+    key embedded in the entry — no secret needed, but that only
+    proves the log agrees with itself: a forger can embed their own
+    key. Pass `require_key` (see required_signers) to also insist on
+    WHO signed; a valid signature by any other key then fails with
+    state "signer_mismatch". HMAC entries
     (v1/v2) need `key`; without it verification stops at the first
     HMAC entry with a "needs the signing key" detail. Failure
     records (kind=anchor_verification_failure) carry no signature
     and are skipped here; count_failure_streak() reads them.
     """
+    required = required_signers(require_key)
     entries = load_anchor_entries(path)
+    signers: dict[str, None] = {}
     prev_sig = None
     last_good = None
     checked = 0
@@ -314,7 +392,6 @@ def verify_anchor_log(path: str | Path, key: str | None = None) -> AnchorResult:
                 f"(the anchor record was altered)",
                 checked, last_good)
         if entry.get("sig_alg") == "ed25519":
-            import base64
             public_b64 = entry.get("public_key", "")
             try:
                 fingerprint = hashlib.sha256(
@@ -338,7 +415,7 @@ def verify_anchor_log(path: str | Path, key: str | None = None) -> AnchorResult:
                     False,
                     f"anchor #{i} is HMAC-signed and needs the signing "
                     f"key to verify (key_id {entry.get('key_id')})",
-                    checked, last_good)
+                    checked, last_good, "needs_key")
             if entry.get("key_id") != key_id(key):
                 return AnchorResult(
                     False,
@@ -350,10 +427,23 @@ def verify_anchor_log(path: str | Path, key: str | None = None) -> AnchorResult:
                 return AnchorResult(
                     False, f"anchor #{i} signature mismatch "
                            f"(anchor record was altered)", checked, last_good)
+        if not signer_allowed(entry, required):
+            return AnchorResult(
+                False,
+                f"signer mismatch: anchor #{i} was signed by key "
+                f"{entry['key_id']}, not by the required key "
+                f"{', '.join(sorted(required))} (its signature is valid, "
+                f"so this is a different signer, not damage)",
+                checked, last_good, "signer_mismatch")
         prev_sig = entry["signature"]
         last_good = entry
+        signers[entry["key_id"]] = None
         checked += 1
-    return AnchorResult(True, f"{checked} anchor(s) verified", checked, last_good)
+    if required and not checked:
+        return AnchorResult(False, "a signer is required but the log holds "
+                                   "no anchor to authenticate")
+    return AnchorResult(True, f"{checked} anchor(s) verified", checked,
+                        last_good, signers=tuple(signers))
 
 
 def anchor_store(store_path: str | Path, anchors_path: str | Path,
@@ -488,6 +578,7 @@ def verify_against_anchors(store_path: str | Path,
                            anchors_path: str | Path,
                            key: str | None = None,
                            *,
+                           require_key=None,
                            events: list[dict] | None = None,
                            verified: "store_mod.VerifyResult | None" = None
                            ) -> AnchorResult:
@@ -497,7 +588,8 @@ def verify_against_anchors(store_path: str | Path,
     or the store's head matches no anchor. A store that extends an
     anchored prefix (same trace, anchored head intact at its recorded
     count, more events after) is reported as not-yet-anchored, never
-    as verified.
+    as verified. `require_key` authenticates the signer; see
+    verify_anchor_log.
 
     `events` / `verified` are optimisations for callers that have
     JUST run store.verify and load_events themselves (evidence
@@ -510,11 +602,12 @@ def verify_against_anchors(store_path: str | Path,
     if not result.ok:
         return AnchorResult(
             False, f"chain broken at seq {result.broken_seq}: {result.detail}")
-    log_result = verify_anchor_log(anchors_path, key)
+    log_result = verify_anchor_log(anchors_path, key, require_key=require_key)
     if not log_result.ok:
         return AnchorResult(False, f"anchor log: {log_result.detail}",
                             log_result.anchors_checked,
-                            log_result.last_good_anchor)
+                            log_result.last_good_anchor, log_result.state)
+    signers = log_result.signers
     entries = [e for e in load_anchor_entries(anchors_path)
                if e.get("kind") == "anchor" and _anchor_scope(e) is not None]
     if result.count == 0:
@@ -558,7 +651,7 @@ def verify_against_anchors(store_path: str | Path,
                 f"chain intact and head anchored "
                 f"({count} events, head {head[:16]}..., "
                 f"anchored {entry.get('anchored_at')})",
-                log_result.anchors_checked, entry)
+                log_result.anchors_checked, entry, signers=signers)
     # Pass 2: no exact match -- is the store an unanchored extension
     # of some anchored prefix? Newest first, so the reported
     # extension is measured from the LATEST anchored prefix, not
@@ -576,7 +669,7 @@ def verify_against_anchors(store_path: str | Path,
                     f"store extends the anchored head by "
                     f"{count - anchored_count} event(s); the extension "
                     f"is not anchored yet",
-                    log_result.anchors_checked, entry)
+                    log_result.anchors_checked, entry, "extension", signers)
     scope_desc = (f"trace {trace_ids[0]}" if len(trace_ids) == 1
                   else f"{len(trace_ids)} traces")
     return AnchorResult(

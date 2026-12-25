@@ -197,11 +197,23 @@ function base64(value: any, length: number): Buffer {
   return bytes;
 }
 
+// §7.4: a key_id (16 hex) or a full Ed25519 public key (base64 or 64 hex),
+// comma-separated for rotation. An unreadable pin throws; it never means "no pin".
+export function requiredSigners(value: string): Set<string> {
+  return new Set(value.split(',').map(raw => {
+    const text = raw.trim();
+    if (/^([0-9a-f]{16}|[0-9a-f]{64})$/i.test(text)) return text.toLowerCase();
+    try { return base64(text, 32).toString('hex'); }
+    catch { throw new VerificationError(`unusable required key ${JSON.stringify(text)}`, 'input'); }
+  }));
+}
+
 export function verifyAnchorLog(entries: Iterable<ObjectValue>, key?: string, expectedKeyId?: string): Result {
   let previous: string | null = null, count = 0, position = 0;
   let last: ObjectValue | null = null;
   const fail = (detail: string, check: string, exit_code = 1) => result(false, detail, check,
     { anchors_checked: count, last_good_anchor: last, exit_code });
+  const required = expectedKeyId === undefined ? undefined : requiredSigners(expectedKeyId);
   for (const entry of entries) {
     position++;
     if (entry.kind !== 'anchor') continue;
@@ -234,8 +246,9 @@ export function verifyAnchorLog(entries: Iterable<ObjectValue>, key?: string, ex
           || !timingSafeEqual(expected, Buffer.from(entry.signature, 'hex')))
         return fail(`${label} signature mismatch`, 'anchor_signature');
     }
-    if (expectedKeyId !== undefined && entry.key_id !== expectedKeyId)
-      return fail(`${label} key_id does not match the pinned key_id`, 'anchor_key_pin');
+    if (required && !required.has(entry.key_id) && !(equalInteger(entry.version, 3)
+        && required.has(base64(entry.public_key, 32).toString('hex'))))
+      return fail(`signer mismatch: ${label} was signed by key ${entry.key_id}, not by the required key`, 'anchor_key_pin');
     if (!integer(entry.event_count) || BigInt(entry.event_count) < 0n || typeof entry.head !== 'string'
         || typeof entry.anchored_at !== 'string' || typeof entry.environment !== 'string')
       return fail(`${label} invalid anchor fields`, 'anchor_schema');
@@ -249,6 +262,7 @@ export function verifyAnchorLog(entries: Iterable<ObjectValue>, key?: string, ex
       return fail(`${label} invalid anchor hash`, 'anchor_schema');
     count++; previous = entry.signature; last = entry;
   }
+  if (required && !count) return fail('a signer is required but the log holds no anchor to authenticate', 'anchor_key_pin');
   return result(true, 'anchor log intact', 'anchor_log', { anchors_checked: count, last_good_anchor: last });
 }
 
@@ -345,12 +359,46 @@ export function verifyWitness(records: Iterable<ObjectValue>, entries: Iterable<
   const anchors = [...entries];
   const verified = verifyAnchorLog(anchors, key, expectedKeyId);
   if (!verified.ok) return { ...verified, detail: 'anchor log: ' + verified.detail };
-  const digests = new Set(anchors.filter(e => e.kind === 'anchor').map(e => sha256(canonical(e))));
+  const digests = new Map(anchors.filter(e => e.kind === 'anchor').map(e => [sha256(canonical(e)), e]));
   for (const [i, record] of witnesses.entries()) {
-    if (!digests.has(record.anchor_digest))
+    const named = digests.get(record.anchor_digest);
+    if (!named)
       return result(false, `witness #${i + 1} anchor_digest does not match any anchor`, 'witness_digest');
+    for (const name of ['head', 'event_count', 'key_id', 'sig_alg']) {
+      const actual = named[name] ?? (name === 'sig_alg' ? 'hmac' : null);
+      if (Object.hasOwn(record, name) && canonical(record[name]) !== canonical(actual))
+        return result(false, `witness #${i + 1} ${name} does not match the anchor it names`, 'witness_metadata');
+    }
   }
   return result(true, 'witness log intact; anchor digests match', 'witness', { count });
+}
+
+// §10: exact per-customer sums; a stored amount the producer rule forbids is refused.
+export function costTotals(events: Iterable<ObjectValue>): Result & { totals?: Record<string, string> } {
+  const sums = new Map<string, { units: bigint; scale: number }>();
+  for (const event of events) {
+    if (event.type !== 'cost_record') continue;
+    const raw = event.payload?.amount_usd;
+    const text = typeof raw === 'string' ? raw.trim() : integer(raw) ? String(raw) : '';
+    const match = /^([+-]?)(\d+)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(text);
+    const refuse = (why: string) => result(false,
+      `cost record at seq ${event.seq} is unusable: ${why}`, 'cost_record', { broken_seq: event.seq });
+    if (!match) return refuse('amount_usd is not a finite decimal');
+    let units = BigInt(match[2] + (match[3] ?? ''));
+    let scale = (match[3] ?? '').length - Number(match[4] ?? 0);
+    if (match[1] === '-' && units !== 0n) return refuse('amount_usd must be >= 0');
+    if (Math.abs(scale) > 1000) return refuse('amount_usd exponent is out of range');
+    if (scale < 0) { units *= 10n ** BigInt(-scale); scale = 0; }
+    const sum = sums.get(event.payload.customer) ?? { units: 0n, scale: 0 };
+    const width = Math.max(scale, sum.scale);
+    sums.set(event.payload.customer, { scale: width, units: units * 10n ** BigInt(width - scale)
+      + sum.units * 10n ** BigInt(width - sum.scale) });
+  }
+  const totals = Object.fromEntries([...sums].map(([customer, { units, scale }]) => {
+    const digits = units.toString().padStart(scale + 1, '0');
+    return [customer, scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}` : digits];
+  }));
+  return { ...result(true, 'costs totaled', 'cost_record'), totals };
 }
 
 export function errorResult(error: unknown): Result {

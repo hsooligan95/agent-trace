@@ -29,8 +29,8 @@ def kit_result():
 def test_kit_has_golden_and_negative_vectors():
     manifest = json.loads((KIT / "vectors.json").read_text(encoding="utf-8"))
     ids = [v["id"] for v in manifest["vectors"]]
-    assert sum(1 for i in ids if i.startswith("golden-")) == 11
-    assert sum(1 for i in ids if i.startswith("negative-")) == 7
+    assert sum(1 for i in ids if i.startswith("golden-")) == 14
+    assert sum(1 for i in ids if i.startswith("negative-")) == 10
 
 
 def test_all_shipped_vectors_pass(kit_result):
@@ -53,7 +53,7 @@ def test_negative_vectors_fail_as_pinned(kit_result):
 def test_cli_conformance_exit_zero(capsys):
     assert cli_main(["conformance", "--kit", str(KIT)]) == 0
     out = capsys.readouterr().out
-    assert "18/18 vectors pass" in out
+    assert "24/24 vectors pass" in out
 
 
 def test_checker_catches_unseen_tamper(tmp_path):

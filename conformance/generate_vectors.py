@@ -28,6 +28,7 @@ from agenttrace import anchor as anchor_mod  # noqa: E402
 from agenttrace import merkle as merkle_mod  # noqa: E402
 from agenttrace import store as store_mod  # noqa: E402
 from agenttrace import witness as witness_mod  # noqa: E402
+from agenttrace.schema import new_event  # noqa: E402
 
 
 def _sha256(path: Path) -> str:
@@ -295,6 +296,140 @@ def main(argv: list[str]) -> int:
         "produced_by": "golden seq-42 proof from agenttrace.merkle.prove "
                        "with leaf_index changed from 41 to 40; "
                        "all other fields unchanged",
+    })
+
+    # ---------------- signer authentication (§7.4) ----------------
+    # 8. The re-signed forgery: ten payload lines rewritten, every hash
+    # rebuilt, every anchor re-signed with a fresh key. It agrees with
+    # itself completely, so only a required key can refuse it.
+    trusted = last_anchor["key_id"]
+    vectors.append({
+        "id": "golden-required-signer",
+        "check": "anchored_verify",
+        "store": "store.jsonl",
+        "anchors": "anchors.jsonl",
+        "require_key": trusted,
+        "expect": {"ok": True},
+        "produced_by": "the genuine record, verified with its own "
+                       "signer's key_id as the required key",
+    })
+    rows = [json.loads(l) for l in raw_lines]
+    targets = [r for r in rows
+               if "No Conversion" in str(r["payload"].get("line", ""))][:10]
+    assert len(targets) == 10
+    for row in targets:
+        row["payload"]["line"] = row["payload"]["line"].replace(
+            "No Conversion", "Convert $5,000,000 in 2026")
+    prev = store_mod.GENESIS
+    for row in rows:
+        row["prev_hash"] = prev
+        row["hash"] = store_mod.event_hash(
+            {k: v for k, v in row.items() if k != "hash"})
+        prev = row["hash"]
+    _write_jsonl(neg / "resigned-store.jsonl", rows)
+    new_hashes = [r["hash"] for r in rows]
+    forger = anchor_mod.generate_ed25519_key()  # never written anywhere
+
+    def resign(entry, prev_sig, **changes):
+        entry = {k: v for k, v in entry.items()
+                 if k not in ("signature", "tsa")}
+        entry.update(prev_anchor_signature=prev_sig,
+                     key_id=anchor_mod.ed25519_key_id(forger),
+                     public_key=anchor_mod.ed25519_public_b64(forger),
+                     **changes)
+        entry["signature"] = anchor_mod._sign_ed25519(
+            forger, anchor_mod._signature_payload(entry))
+        return entry
+
+    resigned, prev_sig = [], None
+    for entry in anchors:
+        n = entry["event_count"]
+        resigned.append(resign(entry, prev_sig, head=new_hashes[n - 1],
+                               merkle_root=merkle_mod.root(new_hashes[:n])))
+        prev_sig = resigned[-1]["signature"]
+    _write_jsonl(neg / "resigned-anchors.jsonl", resigned)
+    assert anchor_mod.verify_against_anchors(
+        neg / "resigned-store.jsonl", neg / "resigned-anchors.jsonl").ok
+    vectors.append({
+        "id": "negative-resigned-by-another-key",
+        "check": "anchored_verify",
+        "store": "negatives/resigned-store.jsonl",
+        "anchors": "negatives/resigned-anchors.jsonl",
+        "require_key": trusted,
+        "expect": {"ok": False, "detail_contains": "signer mismatch"},
+        "produced_by": "ten 'No Conversion' lines changed to 'Convert "
+                       "$5,000,000 in 2026', all hashes rebuilt, all "
+                       "anchors re-signed with a throwaway key. Without "
+                       "require_key it verifies; with the genuine "
+                       "signer's key_id it must fail as a signer mismatch",
+    })
+
+    # 9. anchored_at going backwards is not a verdict (E27).
+    times = ["2026-12-16T00:00:00+00:00", "2026-12-15T00:00:00+00:00"]
+    backwards, prev_sig = [], None
+    for entry, stamp in zip(anchors[-2:], times):
+        backwards.append(resign(entry, prev_sig, anchored_at=stamp))
+        prev_sig = backwards[-1]["signature"]
+    _write_jsonl(kit / "anchors-clock-stepped-back.jsonl", backwards)
+    vectors.append({
+        "id": "golden-anchored-at-steps-back",
+        "check": "anchored_verify",
+        "store": "store.jsonl",
+        "anchors": "anchors-clock-stepped-back.jsonl",
+        "expect": {"ok": True},
+        "produced_by": "the last two anchors re-signed by a throwaway key "
+                       "with the later one stamped a day earlier; order "
+                       "comes from the signature links, not the clock",
+    })
+
+    # 10. A witness record that misquotes the anchor it names (E19).
+    record = dict(witness_mod.load_witness_entries(witness_copy)[-1])
+    record["event_count"] += 1
+    record["witness_hash"] = witness_mod._witness_hash(record)
+    _write_jsonl(neg / "witness-wrong-count.jsonl", [record])
+    vectors.append({
+        "id": "negative-witness-metadata",
+        "check": "witness_verify",
+        "anchors": "anchors.jsonl",
+        "witness": "negatives/witness-wrong-count.jsonl",
+        "expect": {"ok": False,
+                   "detail_contains": "event_count does not match"},
+        "produced_by": "the golden witness record with event_count raised "
+                       "by one and witness_hash recomputed; its digest "
+                       "still names a real anchor",
+    })
+
+    # 11. Cost totals (§10): exact sums, and a stored negative refused.
+    def cost_store(path, rows):
+        path.unlink(missing_ok=True)
+        store_mod.append_events(path, [new_event(
+            trace_id="cost", ts="2026-12-25T00:00:00Z", source="kit",
+            agent="kit", type="cost_record",
+            payload={"customer": c, "amount_usd": a, "currency": "USD"})
+            for c, a in rows])
+
+    cost_store(kit / "costs-store.jsonl",
+               [("acme", "0.10"), ("acme", "0.20"), ("globex", "12"),
+                ("acme", "0.003")])
+    vectors.append({
+        "id": "golden-cost-totals",
+        "check": "cost_totals",
+        "store": "costs-store.jsonl",
+        "expect": {"ok": True,
+                   "totals": {"acme": "0.303", "globex": "12"}},
+        "produced_by": "agenttrace.costing.customer_totals",
+    })
+    cost_store(neg / "negative-cost-store.jsonl",
+               [("acme", "5.00"), ("acme", "-4.00")])
+    vectors.append({
+        "id": "negative-stored-negative-cost",
+        "check": "cost_totals",
+        "store": "negatives/negative-cost-store.jsonl",
+        "expect": {"ok": False, "broken_seq": 2,
+                   "detail_contains": "seq 2"},
+        "produced_by": "an intact chain holding a cost_record of -4.00, "
+                       "which the producer refuses to write; the reader "
+                       "must refuse to total it",
     })
     manifest = {
         "kit": "agenttrace-format-conformance",

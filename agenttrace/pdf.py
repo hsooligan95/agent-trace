@@ -244,6 +244,8 @@ def _signature_block(layout: _Layout, report: dict):
         layout.line(f"Anchor signed: {anchor.get('anchored_at')} "
                     f"({anchor.get('sig_alg', 'hmac')}, key "
                     f"{anchor.get('key_id')})")
+        if report.get("signer_status"):
+            layout.line(f"Signer: {report['signer_status']}")
     else:
         layout.line("Latest anchor reference: none -- no anchor log "
                     "was supplied for this pack")

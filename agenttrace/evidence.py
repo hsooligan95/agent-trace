@@ -35,12 +35,17 @@ def _hmac_key_or_none():
 
 
 def gather(store_path, anchors_path=None, witness_path=None,
-           key=None) -> dict:
+           key=None, *, require_key=None) -> dict:
     """Run every verification and inventory the record. Pure facts —
     rendering is separate so the bundle and the CLI share one truth.
     `key` defaults to the ambient signing key (env, then the saved key
     file) — the same resolution `agenttrace verify` uses; Ed25519
-    anchors ignore it entirely."""
+    anchors ignore it entirely. `require_key` authenticates the
+    signer (anchor.required_signers) and defaults to the ambient
+    AGENTTRACE_REQUIRE_KEY; once set, a record with no anchor log to
+    check it against does not verify."""
+    required = (anchor_mod.required_signers(require_key)
+                or anchor_mod.required_signers_from_env())
     try:
         chain, events = store_mod.verify_and_load_events(store_path)
     except (ValueError, TypeError, KeyError, AttributeError,
@@ -66,6 +71,9 @@ def gather(store_path, anchors_path=None, witness_path=None,
         "anchor_state": None,
         "anchor_detail": "",
         "anchor": None,
+        "signer_status": None,
+        # stays True until the required signer is authenticated
+        "signer_unmet": bool(required),
         "witness_path": str(witness_path) if witness_path else None,
         "witness_ok": None,
         "witness_detail": "",
@@ -76,10 +84,15 @@ def gather(store_path, anchors_path=None, witness_path=None,
     report["events"] = events
     if key is None:
         key = _hmac_key_or_none()
+    if required and not (anchors_path and Path(anchors_path).exists()):
+        report["anchor_ok"] = False
+        report["anchor_state"] = "failed"
+        report["anchor_detail"] = ("a signer is required but there is no "
+                                   "anchor log to authenticate")
     if anchors_path and Path(anchors_path).exists():
         try:
             result = anchor_mod.verify_against_anchors(
-                store_path, anchors_path, key,
+                store_path, anchors_path, key, require_key=required,
                 events=events, verified=chain)
         except (ValueError, TypeError, KeyError, AttributeError,
                 RecursionError, OSError) as exc:
@@ -93,9 +106,12 @@ def gather(store_path, anchors_path=None, witness_path=None,
         report["anchor_ok"] = result.ok
         report["anchor_detail"] = result.detail
         report["anchor"] = result.last_good_anchor
+        if result.signers:
+            report["signer_unmet"] = False
+            report["signer_status"] = anchor_mod.signer_status(result, required)
         if result.ok:
             report["anchor_state"] = "verified"
-        elif result.last_good_anchor and "extends" in result.detail:
+        elif result.state == "extension":
             # The normal state of a live record between anchor runs:
             # an anchored prefix that verifies exactly, plus newer
             # chained-but-unsigned events. Not a failure — but the
@@ -106,7 +122,7 @@ def gather(store_path, anchors_path=None, witness_path=None,
         if witness_path and Path(witness_path).exists():
             try:
                 ok, detail = witness_mod.verify_witness(
-                    anchors_path, witness_path, key)
+                    anchors_path, witness_path, key, require_key=required)
             except (ValueError, TypeError, KeyError, AttributeError,
                     RecursionError, OSError) as exc:
                 ok, detail = False, \
@@ -143,7 +159,7 @@ def _extras(events: list[dict]) -> dict:
     cost: Counter = Counter()
     tokens: Counter = Counter()
     redactions = 0
-    marker = _re.compile(r"\[REDACTED:[A-Z]+\]")
+    marker = _re.compile(r"\[REDACTED:[A-Z-]+\]")
 
     def walk(obj, source):
         if isinstance(obj, dict):
@@ -280,6 +296,8 @@ def render_markdown(report: dict) -> str:
                          f"signed {anchor.get('anchored_at')} "
                          f"({anchor.get('sig_alg', 'hmac')}, "
                          f"key `{anchor.get('key_id')}`)")
+        if report.get("signer_status"):
+            lines.append(f"  - Signer: {report['signer_status']}")
         if anchor and anchor.get("tsa"):
             from . import tsa as tsa_mod
             state, detail = tsa_mod.verify_timestamp(anchor)
@@ -345,7 +363,12 @@ def render_markdown(report: dict) -> str:
                     if e.get("type") == "cost_record"]
     if cost_records:
         from . import costing as costing_mod
-        totals = costing_mod.customer_totals(report["events"])
+        try:
+            totals = costing_mod.customer_totals(report["events"])
+        except costing_mod.CostRecordError as exc:
+            totals = None
+            lines.append(f"- Sealed cost: NOT TOTALED — {exc}.")
+    if cost_records and totals is not None:
         seal_ok, seal_detail = costing_mod.verify_seal(report["events"])
         lines.append("- Sealed cost (first-class cost records): "
                      + ", ".join(f"{c} ${t['total_usd']}"
@@ -582,6 +605,11 @@ def render_html(report: dict, anchors_entries=None, witness_records=None) -> str
              + (f", anchors {report.get('anchor_state')}" if report.get('anchor_state') else "")
              + (f", witness {'OK' if report['witness_ok'] else 'FAILED'}" if report['witness_ok'] is not None else "")
              + ".</p>"]
+    if report.get("signer_status"):
+        parts.append(f"<p>Signer: {_html.escape(report['signer_status'])} "
+                     "The check above runs inside this file, so it cannot "
+                     "tell you who signed: compare the fingerprint below "
+                     "with the one the operator published elsewhere.</p>")
     if inv:
         parts += ["<h2>THE RECORD</h2>",
                   f"<p>{report['event_count']} events · {inv['trace_count']} "
@@ -609,8 +637,8 @@ def render_html(report: dict, anchors_entries=None, witness_records=None) -> str
               "operator's.</p>",
               "<h2>VERIFY WITH THE CLI INSTEAD</h2>",
               "<p class=\"mono\">agenttrace verify --store store.jsonl "
-              "--anchors anchors.jsonl</p>",
-              f"<p>Public signing fingerprint: <span class=\"mono\">"
+              "--anchors anchors.jsonl --require-key KEY_ID</p>",
+              f"<p>Signing fingerprint this file claims: <span class=\"mono\">"
               f"{_html.escape(str(anchor.get('key_id', 'see the anchor log')))}</span>. "
               "Known edge: records whose payloads contain whole-number "
               "decimal values (such as 1.0) can canonicalise differently "
@@ -629,21 +657,29 @@ _VERIFY_MD = """# How to verify this bundle
 
 You are holding a complete AgentTrace audit record: the event store,
 its signed anchor log, its witness log (when present), and an evidence
-pack generated from it. You need nothing from the operator — no secret,
-no account, no permission.
+pack generated from it. You need no secret, no account and no
+permission. You do need ONE thing this bundle cannot give you: the
+operator's signing key id, obtained by another route (their website, a
+contract, a call). Everything in here, including the key named below,
+came from whoever made the bundle. Someone who rewrote the record and
+re-signed it with their own key would produce files that agree with
+each other just as well.
 
 1. Install the tool: `pip install agenttrace` (or use the source).
-2. Run: `agenttrace verify --store store.jsonl --anchors anchors.jsonl`
-   Expected: `Chain OK` and `Anchor OK`.
+2. Run: `agenttrace verify --store store.jsonl --anchors anchors.jsonl
+   --require-key KEY_ID`, with the key id you obtained separately.
+   Expected: `Chain OK`, `Anchor OK` and `Signer OK`. `Signer MISMATCH`
+   means the files are intact but a different key signed them: stop.
 3. If a witness log is included:
-   `agenttrace witness --anchors anchors.jsonl --out witness.jsonl --verify`
+   `agenttrace witness --anchors anchors.jsonl --out witness.jsonl
+   --verify --require-key KEY_ID`
    Expected: the witness chain verifies against the anchors.
 4. Cross-check with the independent Rust verifier (`agenttrace-verify`)
    if you want a second implementation's verdict.
 5. Compare the evidence pack's verdict line with your own run. If they
    disagree, the record changed after the pack was generated.
 
-Public signing fingerprint: `{key_id}`
+Key id this bundle CLAIMS (compare it, do not trust it): `{key_id}`
 """
 
 
@@ -709,9 +745,11 @@ def _retention_text(report: dict) -> str:
                                 floor=floor)
 
 
-def build_bundle(store_path, anchors_path, witness_path, out_path) -> dict:
+def build_bundle(store_path, anchors_path, witness_path, out_path, *,
+                 require_key=None) -> dict:
     """One zip an assessor can keep: record + pack + instructions."""
-    report = gather(store_path, anchors_path, witness_path)
+    report = gather(store_path, anchors_path, witness_path,
+                    require_key=require_key)
     anchor = report.get("anchor") or {}
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(store_path, "store.jsonl")

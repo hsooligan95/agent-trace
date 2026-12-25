@@ -1099,6 +1099,16 @@ def summarize_event(event: dict) -> str:
     if source == "agent-ledger":
         cost = p.get("attributes", {}).get("agentledger.cost_usd")
         return f"span {p.get('name')}" + (f" cost=${cost}" if cost is not None else "")
+    if event["agent"] == "claude-code":  # producers/claude_code.py
+        what = p.get("command") or p.get("path") or p.get("model") or p.get("tool")
+        parts = [" ".join(str(what).split())[:120]]
+        if etype == "policy_decision":
+            parts.insert(0, f"REFUSED ({p.get('reason')}):")
+        elif p.get("summary"):
+            parts.insert(0, f"[{p['summary']}]")
+        elif p.get("exit_code"):
+            parts.insert(0, f"[exit {p['exit_code']}]")
+        return " ".join(parts)
     if source == "factory-floor-agent":
         if etype == "run_start":
             return f"question: {p.get('question')}"

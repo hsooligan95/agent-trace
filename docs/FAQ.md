@@ -38,7 +38,8 @@ Different answers for the two signature kinds:
 
 - **Ed25519 (v3):** existing anchors keep verifying forever — the
   public key travels inside each anchor entry, and verification needs
-  no secret. What you lose is the ability to sign *new* anchors under
+  no secret. (It does need you to know the right key id: see
+  [SIGNER.md](SIGNER.md).) What you lose is the ability to sign *new* anchors under
   that fingerprint. Setup creates a keypair only when none exists, so
   recovering means removing the dead key file and re-running setup:
   you get a new keypair and a new fingerprint to publish, and the

@@ -5,6 +5,12 @@
 Only the `main` branch is supported. Fixes land on `main`; there are no
 backported releases.
 
+## Signing key
+
+Records signed by the maintainer use key id `ca63fca17234f85f`. The full
+public key, and how to confirm it in the public Rekor log, are in
+[docs/SIGNER.md](docs/SIGNER.md).
+
 ## Reporting a vulnerability
 
 Please do **not** open a public issue for a vulnerability.

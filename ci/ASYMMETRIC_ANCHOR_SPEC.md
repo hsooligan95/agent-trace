@@ -27,7 +27,9 @@ top technical objection in the pitch kit (OBJECTIONS.md #4).
   key fails). HMAC entries require `key`; if absent, verification
   fails with a "needs the signing key" detail (the dashboard maps
   that to its "recorded, not checked" state). No secret is needed
-  for an all-Ed25519 log.
+  for an all-Ed25519 log. That proves consistency, not authorship:
+  `require_key` authenticates the signer (docs/FORMAT.md §7.4,
+  added 2026-12-25).
 - `verify_against_anchors(store, anchors, key=None)` — same
   optionality; pass 1 / pass 2 semantics unchanged.
 - `anchor_store(..., alg="hmac"|"ed25519", ed25519_key=None)`:

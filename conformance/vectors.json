@@ -290,6 +290,74 @@
         "root": "66adc52fb8bdffce9c44ea29ed5cffc5346cdca3335e205cb87a1c4404c625ac"
       },
       "produced_by": "golden seq-42 proof from agenttrace.merkle.prove with leaf_index changed from 41 to 40; all other fields unchanged"
+    },
+    {
+      "id": "golden-required-signer",
+      "check": "anchored_verify",
+      "store": "store.jsonl",
+      "anchors": "anchors.jsonl",
+      "require_key": "ca63fca17234f85f",
+      "expect": {
+        "ok": true
+      },
+      "produced_by": "the genuine record, verified with its own signer's key_id as the required key"
+    },
+    {
+      "id": "negative-resigned-by-another-key",
+      "check": "anchored_verify",
+      "store": "negatives/resigned-store.jsonl",
+      "anchors": "negatives/resigned-anchors.jsonl",
+      "require_key": "ca63fca17234f85f",
+      "expect": {
+        "ok": false,
+        "detail_contains": "signer mismatch"
+      },
+      "produced_by": "ten 'No Conversion' lines changed to 'Convert $5,000,000 in 2026', all hashes rebuilt, all anchors re-signed with a throwaway key. Without require_key it verifies; with the genuine signer's key_id it must fail as a signer mismatch"
+    },
+    {
+      "id": "golden-anchored-at-steps-back",
+      "check": "anchored_verify",
+      "store": "store.jsonl",
+      "anchors": "anchors-clock-stepped-back.jsonl",
+      "expect": {
+        "ok": true
+      },
+      "produced_by": "the last two anchors re-signed by a throwaway key with the later one stamped a day earlier; order comes from the signature links, not the clock"
+    },
+    {
+      "id": "negative-witness-metadata",
+      "check": "witness_verify",
+      "anchors": "anchors.jsonl",
+      "witness": "negatives/witness-wrong-count.jsonl",
+      "expect": {
+        "ok": false,
+        "detail_contains": "event_count does not match"
+      },
+      "produced_by": "the golden witness record with event_count raised by one and witness_hash recomputed; its digest still names a real anchor"
+    },
+    {
+      "id": "golden-cost-totals",
+      "check": "cost_totals",
+      "store": "costs-store.jsonl",
+      "expect": {
+        "ok": true,
+        "totals": {
+          "acme": "0.303",
+          "globex": "12"
+        }
+      },
+      "produced_by": "agenttrace.costing.customer_totals"
+    },
+    {
+      "id": "negative-stored-negative-cost",
+      "check": "cost_totals",
+      "store": "negatives/negative-cost-store.jsonl",
+      "expect": {
+        "ok": false,
+        "broken_seq": 2,
+        "detail_contains": "seq 2"
+      },
+      "produced_by": "an intact chain holding a cost_record of -4.00, which the producer refuses to write; the reader must refuse to total it"
     }
   ]
 }

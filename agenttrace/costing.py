@@ -21,8 +21,9 @@ reported its costs honestly or completely.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 
 from . import merkle
@@ -30,6 +31,17 @@ from . import store as store_mod
 from .schema import new_event
 
 CURRENCY = "USD"
+# docs/FORMAT.md §10. The exponent cap keeps an exact sum finite in size.
+_AMOUNT_RE = re.compile(r"[+-]?[0-9]+(\.[0-9]*)?([eE][+-]?[0-9]+)?")
+_MAX_SCALE = 1000
+
+
+class CostRecordError(ValueError):
+    """A stored cost_record whose amount the format does not allow."""
+
+    def __init__(self, seq, detail):
+        super().__init__(f"cost record at seq {seq} is unusable: {detail}")
+        self.seq = seq
 
 
 def _now() -> str:
@@ -58,6 +70,11 @@ def _validate_amount(amount_usd) -> Decimal:
             f"amount_usd {amount_usd!r} is not a valid decimal") from None
     if not amount.is_finite():
         raise ValueError(f"amount_usd {amount_usd!r} is not finite")
+    if isinstance(amount_usd, str) and \
+            not _AMOUNT_RE.fullmatch(amount_usd.strip()):
+        raise ValueError(f"amount_usd {amount_usd!r} is not a plain decimal")
+    if abs(amount.as_tuple().exponent) > _MAX_SCALE:
+        raise ValueError(f"amount_usd {amount_usd!r} exponent is out of range")
     if amount < 0:
         raise ValueError(f"amount_usd must be >= 0, got {amount_usd!r}")
     return amount
@@ -105,6 +122,10 @@ def customer_totals(events, upto_seq=None) -> dict:
     Returns {customer: {"total_usd": str, "events": int,
     "decision_seqs": sorted list}} over cost_record events with
     seq <= upto_seq when upto_seq is given.
+
+    Stored amounts must meet the same rule the producer enforces
+    (docs/FORMAT.md §10): one negative line would quietly shrink a
+    customer's total, so it raises CostRecordError naming the seq.
     """
     totals: dict[str, dict] = {}
     for e in _cost_events(events, upto_seq):
@@ -113,7 +134,15 @@ def customer_totals(events, upto_seq=None) -> dict:
         slot = totals.setdefault(
             customer, {"total": Decimal(0), "events": 0,
                        "decision_seqs": []})
-        slot["total"] += Decimal(payload["amount_usd"])
+        try:
+            amount = _validate_amount(payload.get("amount_usd"))
+        except ValueError as exc:
+            raise CostRecordError(e.get("seq"), exc) from None
+        with localcontext() as ctx:
+            # the default 28 digits would round; totals are exact
+            ctx.prec = len(slot["total"].as_tuple().digits) + \
+                len(amount.as_tuple().digits) + 2 * _MAX_SCALE + 2
+            slot["total"] += amount
         slot["events"] += 1
         if "decision_seq" in payload:
             slot["decision_seqs"].append(payload["decision_seq"])
@@ -215,8 +244,11 @@ def verify_seal(events, seal_seq=None) -> tuple[bool, str]:
             f"{payload.get('cost_events')}, recomputed {len(costs)} "
             f"at or below seq {through}")
 
-    recomputed = {c: t["total_usd"]
-                  for c, t in customer_totals(prefix).items()}
+    try:
+        recomputed = {c: t["total_usd"]
+                      for c, t in customer_totals(prefix).items()}
+    except CostRecordError as exc:
+        return False, str(exc)
     sealed_totals = payload.get("totals", {})
     for customer in sorted(set(sealed_totals) | set(recomputed)):
         if customer not in recomputed:

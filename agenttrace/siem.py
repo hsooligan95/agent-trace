@@ -38,16 +38,20 @@ def _resolve_key(key: str | None) -> str | None:
         return None
 
 
-def anchor_events(store_path, anchors_path, key: str | None = None) -> list[dict]:
+def anchor_events(store_path, anchors_path, key: str | None = None, *,
+                  require_key=None) -> list[dict]:
     """One normalized dict per anchor entry in the anchors file,
     each with a live verification verdict (see the spec for the
     three checks an OK requires)."""
     key = _resolve_key(key)
+    if require_key is None:
+        require_key = anchor_mod.required_signers_from_env()
     entries = [e for e in anchor_mod.load_anchor_entries(anchors_path)
                if e.get("kind") == "anchor"]
 
     chain = store_mod.verify(store_path)
-    log = anchor_mod.verify_anchor_log(anchors_path, key)
+    log = anchor_mod.verify_anchor_log(anchors_path, key,
+                                       require_key=require_key)
     events = store_mod.load_events(store_path) if chain.ok else []
 
     out = []
@@ -153,7 +157,7 @@ def to_hec(ev: dict) -> dict:
 # Export
 
 def export_siem(store_path, anchors_path, fmt, out=None, webhook=None,
-                key: str | None = None) -> dict:
+                key: str | None = None, *, require_key=None) -> dict:
     """Export verified anchor events as CEF lines or HEC JSON.
 
     Writes the rendered lines to `out` when given; otherwise returns
@@ -165,7 +169,8 @@ def export_siem(store_path, anchors_path, fmt, out=None, webhook=None,
     """
     if fmt not in ("cef", "hec"):
         raise ValueError(f"unknown SIEM format: {fmt!r} (use 'cef' or 'hec')")
-    events = anchor_events(store_path, anchors_path, key)
+    events = anchor_events(store_path, anchors_path, key,
+                           require_key=require_key)
     if fmt == "cef":
         lines = [to_cef(ev) for ev in events]
     else:

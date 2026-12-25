@@ -106,7 +106,12 @@ test('Ed25519 fingerprints, pinning, chaining across failure records, tsa exclus
   assert.equal(verifyAnchorLog([{ ...a, public_key: '!!!' }]).ok, false);
   assert.equal(verifyAnchorLog([{ ...a, signature: 'bad' }]).check, 'anchor_signature');
   assert.equal(verifyAnchorLog([a], undefined, a.key_id).ok, true);
-  assert.equal(verifyAnchorLog([a], undefined, 'wrong').check, 'anchor_key_pin');
+  assert.equal(verifyAnchorLog([a], undefined, a.public_key).ok, true);
+  assert.equal(verifyAnchorLog([a], undefined, `${'0'.repeat(16)},${a.key_id}`).ok, true);
+  assert.equal(verifyAnchorLog([a], undefined, '0'.repeat(16)).check, 'anchor_key_pin');
+  assert.equal(verifyAgainstAnchors([], [], undefined, a.key_id).ok, false);
+  assert.throws(() => verifyAnchorLog([a], undefined, 'wrong'), /unusable required key/);
+  assert.throws(() => verifyAnchorLog([a], undefined, ''), /unusable required key/);
   assert.match(verifyAnchorLog([a, {}, { ...b, prev_anchor_signature: null }]).detail, /anchor #3 does not chain/);
   assert.equal(verifyAnchorLog([{ ...a, version: 4 }]).exit_code, 2);
   assert.equal(verifyAnchorLog([resign({ ...a, sig_alg: 'other' })]).exit_code, 2);

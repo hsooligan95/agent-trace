@@ -318,9 +318,11 @@ def test_structural_integers(tmp_path, signed, surface, _name, literal):
             "customer": "fuzz2", "amount_usd": "FUZZ2_INTEGER", "currency": "USD"}}
         path.write_text(json.dumps(cost).replace('"FUZZ2_INTEGER"', literal) + "\n")
         # Totals are a reader, not a signature verdict. Large finite amounts
-        # have no specified upper bound; existing negative-record policy is open.
+        # have no specified upper bound; a stored negative is refused
+        # (FORMAT.md §10, decided 2026-12-25).
         cli(label, ["cost", "totals", "--store", str(path)],
-            (2,) if _name == "6000-digits" else (0,))
+            (2,) if _name == "6000-digits" else
+            (1,) if _name == "negative" else (0,))
         cli(label + "/record", ["cost", "record", "--store", str(tmp_path / "cost.jsonl"),
                                 "--customer", "fuzz2", "--amount", literal],
             (2,) if _name == "negative" else (0, 2))
@@ -467,7 +469,8 @@ def test_anchor_ordering(tmp_path, signed, attack):
 
 @pytest.mark.parametrize("count", [-1, 2**63 + 1])
 def test_witness_metadata_policy(tmp_path, signed, count):
-    """E19 leaves metadata gates undefined; retain the three specified checks."""
+    """E19 (closed 2026-12-25): a witness record may not contradict the
+    anchor it names, even when its own hash and digest are right."""
     path, log, _row, _entry, keyfile = signed
     wpath = tmp_path / "witness.jsonl"
     record = witness.witness_latest(log, wpath, KEY)
@@ -475,8 +478,8 @@ def test_witness_metadata_policy(tmp_path, signed, count):
     record["witness_hash"] = witness._witness_hash(record)
     write_rows(wpath, [record])
     cli(f"open/witness-metadata/{count}/python",
-        ["witness", "--verify", "--anchors", str(log), "--out", str(wpath)], (0,))
-    ts(f"open/witness-metadata/{count}/ts", path, (0,),
+        ["witness", "--verify", "--anchors", str(log), "--out", str(wpath)], (1,))
+    ts(f"open/witness-metadata/{count}/ts", path, (1,),
        "--anchors", log, "--witness", wpath, "--key-file", keyfile)
 
 

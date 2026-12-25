@@ -15,6 +15,29 @@ is real; so are the counterarguments, which are listed with the plan.
 
 ## Shipped (December 2026)
 
+- **Signer authentication (2026-12-25)** — TABLE-STAKES, and
+  overdue: a record rewritten and re-signed end to end under a new
+  key used to verify clean, because an Ed25519 anchor carries its
+  own public key. `--require-key` now refuses it as `Signer
+  MISMATCH`, distinct from damage, in every command that reports a
+  verified record and in the TypeScript verifier. Without it the
+  output says the signer was not authenticated. The attack is a
+  conformance vector. Two related holes found on the way are
+  closed: `prove --check` did not tie an anchor's `key_id` to its
+  public key, and the evidence pack chose a verdict by searching
+  text that the file under review could influence.
+  (docs/SIGNER.md, docs/FORMAT.md §7.4)
+- **Open format decisions closed (2026-12-25)** — a stored negative
+  cost is refused by readers, by `seq`; a witness record may not
+  misquote the anchor it names; `anchored_at` order is not a
+  verdict. (docs/FORMAT.md §6, §9 E19/E27/E28, §10; the kit now has
+  24 vectors, run in Python and TypeScript)
+- **Claude Code producer (2026-12-25)** — a session transcript
+  becomes commands, test results, edited paths and refused tool
+  calls under source `claude-lane`. It recorded the sessions that
+  built it. (`agenttrace/producers/claude_code.py`,
+  `integrations/claude-code/`)
+
 - **Format errata E17/E18 closure (2026-12-21)** — DIFFERENTIATED:
   Python and TypeScript now enforce the specified proof position
   binding and first-exact-anchor root consistency. The 18-vector
@@ -40,10 +63,10 @@ is real; so are the counterarguments, which are listed with the plan.
   exact keyless state an assessor runs in — now exit 2 before
   dispatch. Bar after fixes: zero false VERIFIEDs, zero
   hangs, zero tracebacks. Four semantic questions were probed
-  and deliberately left open (negative stored costs in the
+  and deliberately left open at the time (negative stored costs in the
   reader, witness echoed metadata, `anchored_at`
-  monotonicity): the spec does not pin them, so no policy was
-  invented. One has since been decided: a negative
+  monotonicity). All are now decided; the last three on
+  2026-12-25, above. The first, 2026-12-23: a negative
   `witnesses_required` is a trust-config input error, pinned
   in ci/TKB_VERIFY_SPEC.md (2026-12-23).
   (`tests/test_fuzz2_adversarial.py`) — DIFFERENTIATED: the

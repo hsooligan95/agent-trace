@@ -81,6 +81,10 @@ Two signature kinds exist, and a log can mix them:
 | v1 / v2 | HMAC-SHA256 (shared secret) | Only someone holding the signing key. v1 covers one trace, v2 covers many. |
 | v3 | Ed25519 (public key) | Anyone. The public key travels in the entry; its SHA-256 fingerprint (the `key_id`) is what you pin and compare out-of-band. |
 
+"Anyone can verify" cuts both ways: a forger can sign with their own
+key, and that also verifies. The check only says who signed when you tell
+it which key to require (`--require-key`; see [SIGNER.md](SIGNER.md)).
+
 Anchoring refuses to extend a log that does not itself verify, and
 refuses to sign the head of a broken chain.
 
@@ -214,4 +218,5 @@ Each layer catches the forgery the previous layer cannot.
   one-file emitter.
 - **Assessor** — anyone checking the record from outside: an auditor,
   a customer's security reviewer, a regulator. Verification is built
-  so they need no account and, with Ed25519 anchors, no secret.
+  so they need no account and, with Ed25519 anchors, no secret: only
+  the operator's key id, obtained separately from the record.

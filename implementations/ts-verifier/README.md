@@ -18,8 +18,8 @@ node --check implementations/ts-verifier/self-test.ts
 
 The vector runner resolves `conformance/` relative to itself. An optional first
 argument selects another kit directory. It checks the manifest's source-file
-digests, dispatches all 16 named checks, prints expected/actual verdicts and
-PASS/FAIL per vector, and exits 0 only for 16/16 PASS. Every expected field is
+digests, dispatches every named check, prints expected/actual verdicts and
+PASS/FAIL per vector, and exits 0 only when every vector passes (24/24 today). Every expected field is
 compared; negative `detail_contains` and `broken_seq` are mandatory comparisons,
 not merely “any rejection”. Unexpected errors cannot satisfy a negative vector.
 The expected `produced_by` descriptions are informational fixture metadata.
@@ -35,8 +35,10 @@ node implementations/ts-verifier/verifier.ts conformance/store.jsonl --anchors c
 
 For HMAC logs, pass `--key-file /path/to/existing-key`. The UTF-8 file is read
 verbatim, including trailing newlines, and needs at least 16 Unicode code points.
-Key material is never included in results. `--key-id` optionally pins every
-anchor to one externally trusted fingerprint; rotation policies are not inferred.
+Key material is never included in results. `--key-id` requires every anchor to
+be signed by a key you trust from elsewhere (FORMAT.md §7.4): a 16-hex key id or a
+full Ed25519 public key, comma-separated to accept a rotated key. Without it, a
+pass shows the record is consistent, not who signed it.
 
 The CLI emits one JSON result. Exit 0 means success; exit 1 means verification
 failure; exit 2 means input/schema/usage errors or unavailable verification

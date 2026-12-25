@@ -79,9 +79,11 @@ def witness_latest(anchors_path: str | Path, witness_path: str | Path,
 
 
 def verify_witness(anchors_path: str | Path, witness_path: str | Path,
-                   key: str | None = None) -> tuple[bool, str]:
-    """Cross-check: witness chain intact, anchor log verifies, and
-    every witnessed digest still matches a real anchor entry."""
+                   key: str | None = None, *,
+                   require_key=None) -> tuple[bool, str]:
+    """Cross-check: witness chain intact, anchor log verifies (by the
+    required signer, when one is given), and every witnessed digest
+    still matches a real anchor entry."""
     records = load_witness_entries(witness_path)
     if not records:
         return False, "witness log is empty"
@@ -92,14 +94,24 @@ def verify_witness(anchors_path: str | Path, witness_path: str | Path,
         if _witness_hash(record) != record.get("witness_hash"):
             return False, f"witness #{i} hash mismatch (record was altered)"
         prev = record["witness_hash"]
-    result = anchor_mod.verify_anchor_log(anchors_path, key)
+    result = anchor_mod.verify_anchor_log(anchors_path, key,
+                                          require_key=require_key)
     if not result.ok:
         return False, f"anchor log: {result.detail}"
-    digests = {anchor_digest(e) for e in
+    digests = {anchor_digest(e): e for e in
                anchor_mod.load_anchor_entries(anchors_path)
                if e.get("kind") == "anchor"}
     for i, record in enumerate(records, start=1):
         if record["anchor_digest"] not in digests:
             return False, (f"witness #{i} names an anchor that is not in "
                            f"the log (the log was rewritten)")
+        # The digest already binds the anchor; these fields are only a
+        # readable copy, so a copy that disagrees is a false statement.
+        entry = digests[record["anchor_digest"]]
+        for name in ("head", "event_count", "key_id", "sig_alg"):
+            actual = entry.get(name, "hmac" if name == "sig_alg" else None)
+            if name in record and (type(record[name]) is not type(actual)
+                                   or record[name] != actual):
+                return False, (f"witness #{i} {name} does not match the "
+                               f"anchor it names")
     return True, f"{len(records)} witnessed anchor(s) match the log"

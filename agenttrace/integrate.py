@@ -234,8 +234,8 @@ def run_integrate(ask=input, say=print, *, yes: bool = False,
             say("checked against the next one (the chain), and the head")
             say("was checked against the signed anchor. 'OK' means the")
             say("record you have is the record that was made — and with")
-            say("the public fingerprint, your auditor can check the same")
-            say("thing without asking you for anything.")
+            say("your key id, which you give them separately, your auditor")
+            say("can check the same thing and that you signed it.")
         else:
             say(f"Chain: {'OK' if result.ok else 'BROKEN'} — every event "
                 "re-hashed and checked against the next one.")

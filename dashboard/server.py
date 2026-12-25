@@ -131,18 +131,26 @@ def anchor_status(store_path: Path, anchors_path: Path | None) -> dict | None:
         key = anchor_mod.key_from_env()
     except ValueError:
         key = None  # Ed25519 anchors verify with no secret at all
-    result = anchor_mod.verify_against_anchors(store_path, anchors_path, key)
+    try:
+        required = anchor_mod.required_signers_from_env()
+    except ValueError as exc:
+        return {**info, "status": "error", "detail": str(exc)}
+    result = anchor_mod.verify_against_anchors(store_path, anchors_path, key,
+                                               require_key=required)
     if result.ok:
         status = "verified"
-    elif "needs the signing key" in result.detail:
+    elif result.state == "needs_key":
         return {**info, "status": "recorded",
                 "detail": "latest anchor recorded; signature not checked "
                           "(HMAC anchor, no signing key available)"}
-    elif "extends" in result.detail or "not-yet-anchored" in result.detail:
+    elif result.state == "extension":
         status = "extended"
     else:
         status = "failed"
-    return {**info, "status": status, "detail": result.detail}
+    detail = result.detail
+    if result.signers:
+        detail += f". Signer {anchor_mod.signer_status(result, required)}"
+    return {**info, "status": status, "detail": detail}
 
 
 def sealed_costs(events: list[dict]) -> dict:

@@ -200,6 +200,7 @@ deleting a past anchor breaks every later signature check.
   the signature check). An assessor pins the expected `key_id`
   out-of-band; a self-consistent entry under an attacker's key
   verifies cryptographically and is still not the operator's key.
+  §7.4 defines that check.
 
 ### 4.4 Failure records
 
@@ -279,8 +280,12 @@ Witness verification, in order: (1) the witness chain itself —
 each record's `prev_witness_hash` equals the previous record's
 `witness_hash`, and each `witness_hash` recomputes; (2) the anchor
 log verifies (§7.1); (3) every record's `anchor_digest` still
-equals the digest of some anchor entry in the log. An empty
-witness log does not verify.
+equals the digest of some anchor entry in the log; (4) wherever a
+record carries `head`, `event_count`, `key_id` or `sig_alg`, the
+value and its JSON type equal the named anchor's (an anchor without
+`sig_alg` counts as `"hmac"`). Failure: `witness #<i> <field> does
+not match the anchor it names`. An absent field is not a mismatch.
+An empty witness log does not verify.
 
 ## 7. Verification semantics
 
@@ -362,6 +367,34 @@ could not be performed (e.g. an HMAC anchor log and no signing key
 available). An unsupported schema version surfaces as a schema
 error, exit 2.
 
+### 7.4 Signer authentication
+
+§§7.1–7.3 establish that a record is consistent with the keys it
+carries. They cannot establish whose keys those are: a record
+rewritten and re-signed end to end under a new key passes all of
+them. A verifier MUST therefore let the caller supply one or more
+**required keys**, obtained outside the record.
+
+- A required key is a `key_id` (16 hex) or a full Ed25519 public key
+  (base64, or 64 hex). A value that is neither is an input error,
+  exit 2. It MUST NOT be treated as "no key required".
+- The check runs on every anchor entry, after its signature verifies
+  (§7.1 step 2). The entry passes if its `key_id`, or for version 3
+  its `public_key`, is among the required keys. Otherwise the whole
+  verification fails, exit 1, with a detail containing `signer
+  mismatch`. That outcome MUST be distinguishable from a damaged
+  entry, whose detail is `signature mismatch`.
+- Several required keys mean any of them is acceptable. That is how
+  rotation is expressed; nothing in the record can extend the list.
+- Required keys with no anchor log to check cannot be performed:
+  exit 2. A log that holds no anchor entries fails, exit 1, even for an
+  empty store: otherwise deleting everything would satisfy the check.
+- With no required key the verdicts of §7.3 are unchanged, and a
+  human-readable report MUST say the signer was not authenticated.
+
+Pinned by `golden-required-signer` and
+`negative-resigned-by-another-key`.
+
 ## 8. Honest limits
 
 Verification under this format proves: the events are
@@ -421,10 +454,10 @@ when this section was written.
 | E13 | **Partly clarified.** HMAC key material and its fingerprint are UTF-8 (§4.2). The length unit of the 16-character minimum and key-file whitespace handling are not pinned. A too-short or missing key is an exit-2 input failure. |
 | E14 | **Clarified.** Dispatch is by anchor `version`: 1–2 are HMAC (§4.2); 3 requires `sig_alg: "ed25519"`. Conflicting or unknown version/algorithm pairs cannot be performed (exit 2); there is no fallback algorithm. |
 | E15 | **Clarified (producer side).** Producers emit canonical padded standard base64 for Ed25519 keys (32 bytes) and signatures (64 bytes). Malformed encodings fail the stage that consumes them; fingerprint checks precede signature checks (§7.1). |
-| E16 | **Clarified.** Key pinning is an operator-trust layer outside the format verdict: an implementation may offer an expected-key check applied after signature verification. Key rotation is an operational policy, not a format rule. An unpinned pass establishes cryptographic consistency, not operator identity (§8). |
+| E16 | **Superseded by §7.4 (2026-12-25).** A verifier must offer a required-key check, applied after signature verification, with rotation expressed as several acceptable keys. An unpinned pass establishes cryptographic consistency, not operator identity (§8). |
 | E17 | **Clarified (2026-12-21).** §5 requires integer position/count bounds, optional leaf-hash equality, exact tree height, position-consistent sides, and odd-node self-duplication when either position field is present. Both absent preserves legacy fold-only verification. The wrong-index negative pins refusal. |
 | E18 | **Clarified (2026-12-21).** §7.2 requires root consistency on the first exact match if `merkle_root` is present. A mismatch immediately fails with `merkle root does not match`, without scanning later anchors; an omitted root remains acceptable. The signed wrong-root negative pins refusal. |
-| E19 | **Implementation-defined.** Witness verification is the three cryptographic checks §6 lists, in order. Metadata cross-checks against anchor fields, a witness schema gate, and failure detail strings are implementation-defined. |
+| E19 | **Clarified (2026-12-25).** A witness record's readable copy of anchor fields must agree with the anchor its digest names (§6 step 4). The digest already binds the anchor, so a differing copy is a false statement in a log meant for the public. Pinned by `negative-witness-metadata`. A wider witness schema gate remains implementation-defined. |
 | E20 | **Out of scope here.** Remote Rekor inclusion verification is a separate profile (see `ci/REKOR_WITNESS_SPEC.md` and `ci/REKOR_CHECKPOINT_SPEC.md`). §6's contract is the local witness chain; the §5 tree algorithm must never be reused for an RFC 6962 transparency tree. |
 | E21 | **Clarified.** An anchor log with zero anchor-kind entries verifies successfully with `anchors_checked` 0; §7.2's "no anchors" means zero anchor-kind entries, however many operational records the file holds. |
 | E22 | **Implementation-defined.** Exact-match success and no-match detail strings beyond the kit's pinned substrings are implementation-defined. The empty-store branch is evaluated only after the anchor log itself verifies. |
@@ -432,3 +465,29 @@ when this section was written.
 | E24 | **Clarified.** The consolidated exit table above governs: input/schema/unsupported/cannot-perform classes are exit 2; performed-and-failed classes are exit 1. Diagnostics must never include key material. |
 | E25 | **Implementation-defined.** CLI result serialization and check identifiers beyond the names §§3.1/7.1/7.2 pin are implementation-defined. |
 | E26 | **Implementation-defined.** Command composition (e.g. verifying a witness log together with a store) and cross-operation failure precedence are CLI conventions, not format contract. |
+| E27 | **Clarified (2026-12-25).** `anchored_at` order is not a verification condition. The signature links (§7.1 step 1) fix the order of anchors. `anchored_at` is the signer's own clock: it can step back honestly (clock correction, a second machine), and a dishonest signer can write any value, so failing on it would report clock drift as tampering and stop no one. For time that does not depend on the signer, use the `tsa` timestamp or a Rekor entry. Pinned by `golden-anchored-at-steps-back`. |
+| E28 | **Clarified (2026-12-25).** Readers of `cost_record` events enforce the producer's amount rule (§10). |
+
+## 10. Cost records
+
+A `cost_record` event's payload carries `customer`, `amount_usd` and
+`currency`. `amount_usd` is a finite decimal of at least zero, written
+as a JSON string matching
+`[+-]?[0-9]+(\.[0-9]*)?([eE][+-]?[0-9]+)?` with an exponent no further
+than 1000 from zero, or as a JSON integer. A JSON float is not allowed:
+it has already lost exactness.
+
+- Producers MUST refuse to write any other amount.
+- A stored record that breaks the rule does not affect chain
+  verification. The event was recorded as it was recorded, and stays
+  readable.
+- A reader that totals costs MUST refuse to produce a total, exit 1,
+  naming the `seq` of the first such record. Skipping it would hide
+  it, and adding a negative would quietly shrink what a customer is
+  shown. A cost seal over such a record does not verify.
+- Sums are exact. Two totals agree when they are numerically equal.
+
+A refund or credit has no representation yet. It needs its own event
+type rather than a negative cost.
+
+Pinned by `golden-cost-totals` and `negative-stored-negative-cost`.

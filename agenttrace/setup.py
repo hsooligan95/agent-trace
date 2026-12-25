@@ -86,8 +86,9 @@ def _ensure_ed25519_key(say):
         return None
     say(f"  public-key signing: created at {config_mod.ed25519_key_path()}")
     say(f"  your public fingerprint: {anchor_mod.ed25519_key_id(private)} — "
-        "publish this; anyone can check your anchors against it, "
-        "no secret needed.")
+        "publish this somewhere other than your records. Assessors "
+        "pass it as --require-key to check that you, and not someone "
+        "who re-signed the files, signed them. It is not a secret.")
     return private
 
 

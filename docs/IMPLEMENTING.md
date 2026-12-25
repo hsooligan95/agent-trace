@@ -94,7 +94,8 @@ remote publication; those are not supplied by the local record-format checks.
 [`conformance/vectors.json`](../conformance/vectors.json) is the manifest. It
 names each check, input files, and expected result; it also pins the source
 store and anchor-file digests. The kit includes golden event-hash, head, chain,
-anchor, anchored-store, Ed25519, Merkle-proof, and witness checks, plus named
+anchor, anchored-store, Ed25519, Merkle-proof, witness, required-signer, and
+cost-total checks, plus named
 negative fixtures for altered content, reorder, rechaining, substituted anchor
 key, and an unanchored extension.
 
@@ -115,7 +116,7 @@ node implementations/ts-verifier/run-vectors.ts
 
 It accepts an optional kit directory as its first argument, resolves the
 default kit itself, prints one line per vector, and exits successfully only for
-18/18 passing vectors.
+24/24 passing vectors.
 
 ## Worked example: `implementations/ts-verifier/`
 
@@ -161,15 +162,16 @@ stops.
 
 ## Pre-flight before claiming conformance
 
-- [ ] All 18 kit vectors pass.
+- [ ] All 24 kit vectors pass.
 - [ ] Every negative fixture fails, not with exit 2, and matches its pinned
   detail and sequence where the manifest supplies them.
 - [ ] Canonicalization has token-aware numeric parsing, including integers
   larger than 2^53 and float/integer identity.
 - [ ] HMAC v1/v2 and Ed25519 v3 are dispatched and verified as specified.
 - [ ] Merkle proofs use a root authenticated independently of the proof.
-- [ ] Key pinning is understood and documented as separate from cryptographic
-  verification of the embedded public key.
+- [ ] A caller can require a signer (FORMAT.md §7.4). Your runner passes a
+  vector's `require_key` to that check, and a re-signed record fails as a
+  signer mismatch, not as a damaged signature.
 
 ## Known specification gaps
 

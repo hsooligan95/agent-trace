@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   parseJson, readJsonl, canonical, sha256, eventHash, storeHead, verifyChain,
   verifyAnchorLog, verifyAgainstAnchors, merkleRoot, verifyMerkleProof,
-  verifyWitness, errorResult,
+  verifyWitness, costTotals, errorResult,
 } from './verifier.ts';
 
 const kit = resolve(process.argv[2] ?? fileURLToPath(new URL('../../conformance/', import.meta.url)));
@@ -28,9 +28,11 @@ for (const vector of manifest.vectors) {
       }
       case 'head': actual = storeHead(rows(vector.store)); break;
       case 'chain_verify': actual = verifyChain(readJsonl(resolve(kit, vector.store))); break;
-      case 'anchor_log_verify': actual = verifyAnchorLog(readJsonl(resolve(kit, vector.anchors))); break;
+      case 'anchor_log_verify': actual = verifyAnchorLog(readJsonl(resolve(kit, vector.anchors)),
+        undefined, vector.require_key); break;
       case 'anchored_verify': actual = verifyAgainstAnchors(readJsonl(resolve(kit, vector.store)),
-        readJsonl(resolve(kit, vector.anchors))); break;
+        readJsonl(resolve(kit, vector.anchors)), undefined, vector.require_key); break;
+      case 'cost_totals': actual = costTotals(readJsonl(resolve(kit, vector.store))); break;
       case 'ed25519_anchor_signature': {
         const log = rows(vector.anchors);
         const anchor = log[vector.anchor_index - 1];

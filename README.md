@@ -6,7 +6,7 @@ Langfuse, LangSmith, and Phoenix are security cameras: live traces for debugging
 
 Built for the question observability can't answer: *"Prove it happened that way — and prove the record wasn't altered."*
 
-**In plain terms:** your agents do things — call tools, make decisions, spend money. AgentTrace writes each of those things down in one file, links every entry to the one before it with a cryptographic hash, and periodically signs the latest state into a separate log. If anyone later edits the record — even by one byte — checking it fails at exactly that entry, and a signed snapshot proves the record you have is the record that was made. The person checking needs no account with you and, with public-key signing, no secret. New to the ideas? [docs/CONCEPTS.md](docs/CONCEPTS.md) explains the whole model in plain language.
+**In plain terms:** your agents do things — call tools, make decisions, spend money. AgentTrace writes each of those things down in one file, links every entry to the one before it with a cryptographic hash, and periodically signs the latest state into a separate log. If anyone later edits the record — even by one byte — checking it fails at exactly that entry, and a signed snapshot proves the record you have is the record that was made. The person checking needs no account with you and, with public-key signing, no secret — only your key id, which you give them separately so they can check that [you are the one who signed it](docs/SIGNER.md). New to the ideas? [docs/CONCEPTS.md](docs/CONCEPTS.md) explains the whole model in plain language.
 
 **Try it in a minute** (needs Python 3.10+; no other experience assumed — every setup question has a default, and just typing `agenttrace` shows you where to start):
 
@@ -32,9 +32,10 @@ Regulation is the tailwind, not the pitch: the pitch is that when a customer or 
 
 ## Production proof
 
-- **830-test suite**, green — including the Rust-verifier agreement test and an adversarial fuzz battery (below).
-- **Running in production** on the maintainer's own agent swarm: a record of **1,982 events**, signed and anchored daily. Every anchor records a measured signer-isolation grade — honestly graded **co-located** for this same-user setup, in the anchor, under the signature.
-- **One anchor is published to the public Sigstore Rekor transparency log** (log index **4430772253**), with its RFC 6962 inclusion proof and the log-signed checkpoint both verified end to end — a witness nobody here controls.
+- **A full automated suite, green at every push** — including the Rust-verifier agreement test, 24 conformance vectors run in both Python and TypeScript, and an adversarial fuzz battery (below).
+- **Running in production** on the maintainer's own agent swarm: a record that held **4,632 events** when last counted (2026-12-24), signed and anchored daily. Every anchor records a measured signer-isolation grade — honestly graded **co-located** for this same-user setup, in the anchor, under the signature.
+- **One anchor is published to the public Sigstore Rekor transparency log** (log index **4430772253**), with its RFC 6962 inclusion proof and the log-signed checkpoint both verified end to end — a witness nobody here controls. The entry also holds the maintainer's public signing key, so you can [check the key id](docs/SIGNER.md) without trusting this repo.
+- **A re-signed forgery is refused.** Rewrite a record, rebuild every hash, re-sign every anchor with a new key: the files agree with each other, and only `--require-key` catches it, as `Signer MISMATCH`. That exact attack ships as a [conformance vector](conformance/README.md).
 - **A 50,000-event record verifies in ~1.8 s**, measured on the development VM (method, machine, and limits in [docs/PERFORMANCE.md](docs/PERFORMANCE.md)).
 - **Fuzz battery: ~370 adversarial probes** across every verifier surface — malformed, truncated, type-confused, and signature-edge inputs — with **0 false VERIFIED** verdicts.
 
@@ -98,7 +99,7 @@ From a checkout, for development:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 1045 tests (with cargo on PATH, the Rust agreement test runs too)
+.venv/bin/python -m pytest        # 1108 tests (with cargo on PATH, the Rust agreement test runs too)
 
 # store operations over the bundled producer samples:
 .venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \
@@ -154,7 +155,7 @@ One run, six stops — capture, chain, sign, witness, verify, evidence. The [liv
 flowchart LR
     A["Capture<br/>wrapper · drop file · emitter"] --> B["Chain<br/>hash-chained store you own"]
     B --> C["Sign<br/>Ed25519-signed anchor"]
-    C --> D["Witness<br/>public witness log"]
+    C --> D["Witness<br/>witness log, for publishing"]
     B --> E["Verify<br/>CLI · Rust verifier · dashboard"]
     C --> E
     D --> E
@@ -182,6 +183,7 @@ It is running in production on the Roth IRA converter (a finance tool, not an ag
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Anyone evaluating the direction: what the competitive and regulatory evidence says to build next, in order — counterarguments included. |
 | [docs/FORMAT.md](docs/FORMAT.md) | Implementers: the canonical record / anchor / witness format spec, written from the code — plus the conformance kit (`conformance/`) whose golden and negative vectors derive from a real record. |
 | [docs/IMPLEMENTING.md](docs/IMPLEMENTING.md) | Third-party implementers: a build order, conformance-runner contract, and clean-room TypeScript worked example. |
+| [docs/SIGNER.md](docs/SIGNER.md) | Who signed this record: `--require-key`, the maintainer's key id, and how to check it against the public Rekor log. |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Measured performance at 1,982 and 50,000 events: method, machine, the derivation of the large store, the hotspot that was found and fixed, and the stated limits. |
 | [INTEGRATION.md](INTEGRATION.md) | Developers wiring AgentTrace into an existing project: wrap a command, drop a file, or use the one-file emitter. |
 | [PUBLISH.md](PUBLISH.md) | Maintainers: the PyPI release steps. |
@@ -196,7 +198,7 @@ It is running in production on the Roth IRA converter (a finance tool, not an ag
 | **Decisions** | LLM self-report / reasoning traces, narrated by the model | Decision records emitted only by the computed decision point, carrying the values that decided it; narration is a separate, labeled type and no producer emits it |
 | **Retention** | Sampled, expires on plan limits | Every event, kept — an audit record with holes is not an audit record |
 | **Redaction** | Mostly client-side masking hooks; server-side is an enterprise feature | At capture, before the event is written: secrets/PII scrubbed at ingest, and the scrub itself is recorded (pattern classes + count, never the values) |
-| **Evidence for assessors** | Admin audit logs (who clicked what in the tool) | The verified store itself, plus its signed anchor log and published witness log: the assessor re-runs verification independently — public-key anchors need no secret and no account (see [docs/EVIDENCE.md](docs/EVIDENCE.md)) |
+| **Evidence for assessors** | Admin audit logs (who clicked what in the tool) | The verified store itself, plus its signed anchor log and witness log: the assessor re-runs verification independently — public-key anchors need no secret and no account, only the key id you gave them separately (see [docs/EVIDENCE.md](docs/EVIDENCE.md)) |
 | **Scope** | One framework's agents, instrumented with that vendor's SDK | Cross-framework by construction: one trace ID propagated at runtime across 6 heterogeneous producers (Python + TypeScript, LangGraph + hand-rolled), joined by the producers' own declaration — never reconstructed after the fact |
 | **Cost data** | Built-in token/cost views | Via agent-ledger spans joined into the same trace by the producer's external-ID stamp — the drill's cost line is real ledger accounting for that run |
 
@@ -296,8 +298,8 @@ A hash chain alone proves *internal consistency*, not provenance: anyone who can
 - **The chain head is signed.** Each night's head (trace ID + event count + head hash) is signed with HMAC-SHA256 under a key that lives outside the trace data — the `AGENTTRACE_SIGNING_KEY` repository secret in CI, an environment variable locally. Store writers never hold the key, so a rewritten history cannot mint a valid signature for its new head. (Symmetric by design at this scale: the verifier in CI holds the key; the writers of the store do not. The key itself never appears in the repo, the store, or the log — only a short fingerprint of it.)
 - **The signed head is anchored externally.** Signed heads are appended to `ci/chain-anchors.jsonl`, committed back by the workflow, so git history witnesses them. Each anchor also signs the previous anchor's signature, chaining the log itself: editing or deleting a past anchor breaks every later signature. Rewriting the trace history cannot rewrite the anchor without also rewriting the repo's witnessed history.
 - **Multi-trace stores anchor too.** The drill store holds one trace, but operational stores hold many (the swarm pilot store: one trace per unit of work). Version 2 anchor entries sign the store's full sorted trace-ID list with its head, and version 1 and 2 entries chain in the same log — so a real multi-trace history gets the same provenance as the drill's. See `ci/MULTITRACE_ANCHOR_SPEC.md`.
-- **Public-key anchors (version 3).** HMAC verification needs the shared secret — the same secret that could forge. Version 3 entries sign with Ed25519 (`agenttrace anchor --alg ed25519`, automatic once `agenttrace setup` has created the keypair): the public key travels in the entry, its sha256 fingerprint is the `key_id` an assessor pins out-of-band, and anyone can verify with no secret anywhere. Logs mix v1/v2/v3 freely. The `cryptography` package is an optional extra (`pip install "agenttrace[signing]"`); the HMAC path stays stdlib-only. See `ci/ASYMMETRIC_ANCHOR_SPEC.md`.
-- **A public witness log.** `agenttrace witness` appends the latest anchor's digest to a second, hash-chained log (`agenttrace/witness.py`) built to be *published* — a public repo, a web page. If the private anchor log is ever rewritten, its entries stop matching the witnessed digests. `agenttrace witness --verify` cross-checks the two logs.
+- **Public-key anchors (version 3).** HMAC verification needs the shared secret — the same secret that could forge. Version 3 entries sign with Ed25519 (`agenttrace anchor --alg ed25519`, automatic once `agenttrace setup` has created the keypair): the public key travels in the entry, and its sha256 fingerprint is the `key_id`. Anyone can check consistency with no secret; checking *who signed* takes `--require-key` and a key id obtained separately ([docs/SIGNER.md](docs/SIGNER.md)). Logs mix v1/v2/v3 freely. The `cryptography` package is an optional extra (`pip install "agenttrace[signing]"`); the HMAC path stays stdlib-only. See `ci/ASYMMETRIC_ANCHOR_SPEC.md`.
+- **A witness log you can publish.** `agenttrace witness` appends the latest anchor's digest to a second, hash-chained log (`agenttrace/witness.py`) built to be *published* — a public repo, a web page. If the private anchor log is ever rewritten, its entries stop matching the witnessed digests. `agenttrace witness --verify` cross-checks the two logs.
 - **A witness the operator doesn't control at all.** `agenttrace witness --rekor` publishes the latest Ed25519 anchor to Sigstore's public Rekor transparency log (the anchor's own signature is the submission — no private key needed), and `--check-rekor` re-fetches the entry and verifies its RFC 6962 inclusion proof. The production swarm anchor (1,956 events) has been in the public log since 2026-12-15 (log index 4430772253) and its inclusion proof verifies against the live tree.
 - **Anchored verification fails, it doesn't flag.** `agenttrace verify --store <store> --anchors ci/chain-anchors.jsonl` (with the key in the environment) fails on a broken chain, on a forged inserted event, on a full-history rewrite, and on a tampered anchor log — while an untampered anchored history still verifies clean, and plain `verify` (chain only) behaves exactly as before for existing histories. In the nightly run, if the anchor log itself fails verification, no new head is anchored, a failure record is appended to the log, and the run goes red with the failing detail and the last good anchor.
 
@@ -366,7 +368,7 @@ agenttrace/
   store.py      append-only hash-chained JSONL store + verifier
   anchor.py     signed chain heads + the external anchor log (F1 fix);
                 HMAC (v1/v2) and Ed25519 public-key (v3) signatures
-  witness.py    the public witness log: anchor digests in a second
+  witness.py    the witness log: anchor digests in a second
                 hash-chained log, built to be published
   merkle.py     Merkle tree over the event hashes; anchors commit its
                 root, so one event can be proven (and checked) without

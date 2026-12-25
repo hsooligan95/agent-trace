@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 
 from agenttrace import costing, store
+from agenttrace.cli import main as cli_main
 
 
 def _store(tmp_path):
@@ -220,3 +221,50 @@ def test_latest_seal_is_the_one_verified(tmp_path):
     assert "3.00" not in detail  # summary only; totals checked inside
     events = store.load_events(s)
     assert events[-1]["payload"]["totals"] == {"acme": "3.00"}
+
+
+def _raw_costs(path, *amounts):
+    """Cost records written past the producer's own check."""
+    from agenttrace.schema import new_event
+    store.append_events(path, [new_event(
+        trace_id="t", ts="2026-12-25T00:00:00Z", source="x", agent="x",
+        type="cost_record", payload={"customer": "acme", "amount_usd": a,
+                                     "currency": "USD"}) for a in amounts])
+
+
+@pytest.mark.parametrize("bad", ["-0.01", "NaN", "Infinity", "abc", "1_0", "1e9999", 0.5,
+                                 None, True])
+def test_reader_refuses_an_unusable_stored_amount_by_seq(tmp_path, bad):
+    path = tmp_path / "s.jsonl"
+    _raw_costs(path, "1.00", bad)
+    assert store.verify(path).ok  # the record itself stays readable
+    with pytest.raises(costing.CostRecordError, match="seq 2") as err:
+        costing.customer_totals(store.load_events(path))
+    assert err.value.seq == 2
+
+
+def test_negative_cost_cannot_be_sealed_or_pass_a_seal(tmp_path, capsys):
+    path = tmp_path / "s.jsonl"
+    _raw_costs(path, "5.00", "-4.00")
+    before = path.read_bytes()
+    assert cli_main(["cost", "totals", "--store", str(path)]) == 1
+    assert cli_main(["cost", "seal", "--store", str(path)]) == 1
+    assert "seq 2" in capsys.readouterr().err
+    assert path.read_bytes() == before
+
+
+def test_packs_name_the_bad_cost_record_instead_of_crashing(tmp_path):
+    from agenttrace import evidence, questionnaire
+    path = tmp_path / "s.jsonl"
+    _raw_costs(path, "5.00", "-4.00")
+    assert "seq 2" in evidence.render_markdown(evidence.gather(path))
+    q = questionnaire.build_questionnaire(path)
+    sup1 = next(x for x in q["questions"] if x["id"] == "SUP-1")
+    assert "seq 2" in str(sup1) and "NOT" in str(sup1).upper()
+
+
+def test_totals_are_exact_past_28_digits(tmp_path):
+    path = tmp_path / "s.jsonl"
+    _raw_costs(path, "1" + "0" * 30, "0.01")
+    totals = costing.customer_totals(store.load_events(path))
+    assert totals["acme"]["total_usd"] == "1" + "0" * 30 + ".01"

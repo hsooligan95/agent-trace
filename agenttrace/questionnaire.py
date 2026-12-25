@@ -61,14 +61,15 @@ def _latest(events, type_):
 
 
 def build_questionnaire(store_path, anchors_path=None,
-                        witness_path=None) -> dict:
+                        witness_path=None, *, require_key=None) -> dict:
     """Derive CAIQ/SIG-style answers from a record's live state.
 
     Verifies first (via evidence.gather: chain, anchors, witness),
     then answers each question from the events and verification
     results actually present. See the module docstring for the
     derivation and degradation rules."""
-    report = evidence_mod.gather(store_path, anchors_path, witness_path)
+    report = evidence_mod.gather(store_path, anchors_path, witness_path,
+                                 require_key=require_key)
     q = {
         "store": str(store_path),
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -76,6 +77,7 @@ def build_questionnaire(store_path, anchors_path=None,
         "chain_detail": report["chain_detail"],
         "broken_seq": report["broken_seq"],
         "event_count": report["event_count"],
+        "signer_unmet": report["signer_unmet"],
         "questions": [],
     }
     if not report["chain_ok"]:
@@ -125,7 +127,8 @@ def build_questionnaire(store_path, anchors_path=None,
             f"anchor event_count={anchor.get('event_count')}, head "
             f"{str(anchor.get('head'))[:16]}…, key_id "
             f"{anchor.get('key_id')}; verify_against_anchors: "
-            f"{report['anchor_detail']}"))
+            f"{report['anchor_detail']}; signer "
+            f"{report['signer_status']}"))
     elif report.get("anchor_state") == "extension" and anchor:
         questions.append(_q(
             "LOG-2", "Audit logging integrity / tamper-evidence",
@@ -142,7 +145,8 @@ def build_questionnaire(store_path, anchors_path=None,
             f"hash-chained but not yet signed.",
             f"anchor event_count={anchor.get('event_count')}, head "
             f"{str(anchor.get('head'))[:16]}…; "
-            f"verify_against_anchors: {report['anchor_detail']}"))
+            f"verify_against_anchors: {report['anchor_detail']}; "
+            f"signer {report['signer_status']}"))
     else:
         detail = (report.get("anchor_detail") or
                   "no anchor log was supplied")
@@ -489,8 +493,12 @@ def build_questionnaire(store_path, anchors_path=None,
 
     # --- (g) Cost / accountability records -----------------------
     costs = _by_type(events, "cost_record")
-    if costs:
+    cost_problem = ""
+    try:
         totals = costing_mod.customer_totals(events)
+    except costing_mod.CostRecordError as exc:
+        costs, cost_problem = [], str(exc)
+    if costs:
         questions.append(_q(
             "SUP-1", "Cost / accountability records",
             "CAIQ v4 SUP (Supply Chain & Transparency); "
@@ -512,10 +520,11 @@ def build_questionnaire(store_path, anchors_path=None,
             "Are costs recorded per customer / decision in a form "
             "that can be reconciled, not just dashboarded?",
             NOT_EVIDENCED,
+            f"Not evidenced — {cost_problem}." if cost_problem else
             "Not evidenced — this record contains no first-class "
             "cost_record events. (Cost figures producers happened "
             "to drop in payloads are assertions, not cost records.)",
-            "cost_record events: none"))
+            cost_problem or "cost_record events: none"))
     seal_ok, seal_detail = costing_mod.verify_seal(events)
     seals = _by_type(events, "cost_seal")
     if seal_ok and seals:

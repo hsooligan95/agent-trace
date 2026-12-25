@@ -23,6 +23,9 @@ records the original's digest before and after the kit was built.
   substituted, a store truncated to 200 events, and a validly signed
   exact-match anchor with the wrong Merkle root. The manifest also
   includes the golden seq-42 proof with only its leaf index changed.
+  Also: the record rewritten and fully re-signed by a throwaway key
+  (only `require_key` can refuse it), a witness record that misquotes
+  its anchor, and an intact chain holding a negative cost.
 - `generate_vectors.py` — regenerates the whole kit from any real
   record directory: `python conformance/generate_vectors.py SRC [KIT]`.
   Every expected hash is computed by the AgentTrace library from the
@@ -37,8 +40,12 @@ PYTHONPATH=. python -m agenttrace.cli conformance --kit conformance
 ```
 
 It prints one `PASS`/`FAIL` line per vector and exits 0 only when
-all 18 vectors behave as pinned — golden vectors verify, negative
+all 24 vectors behave as pinned — golden vectors verify, negative
 vectors fail at the pinned check and seq.
+
+A vector may carry `require_key`: pass it to your signer check
+(FORMAT.md §7.4). The genuine record's signer is `ca63fca17234f85f`; see
+[docs/SIGNER.md](../docs/SIGNER.md) for how to confirm that elsewhere.
 
 No private keys are in this kit, ever. The Ed25519 vector carries
 only the anchor's public key, which travels in the anchor entry

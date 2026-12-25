@@ -14,8 +14,12 @@ Conventions used below:
   commands work bare after setup.
 - The HMAC signing key is read from `$AGENTTRACE_SIGNING_KEY`, else
   from the key file setup created (`~/.agenttrace/signing-key`).
-  Ed25519 anchors need no key to verify — the public key is in the
-  anchor entry.
+  Ed25519 anchors need no **secret** to verify, because the public key
+  is in the anchor entry. That shows the record is consistent, not who
+  signed it. To check the signer, pass `--require-key` with a key id you
+  got elsewhere, or set `$AGENTTRACE_REQUIRE_KEY`. `verify`, `witness`,
+  `evidence`, `bundle`, `questionnaire`, `prove` and `export-siem` all
+  take it. See [SIGNER.md](SIGNER.md).
 
 ## Exit codes
 
@@ -807,7 +811,7 @@ agenttrace conformance --interop [--kit DIR]
 ```
 
 Runs the conformance kit in `conformance/` (the format spec is
-`docs/FORMAT.md`): 18 vectors whose golden expectations derive from
+`docs/FORMAT.md`): 24 vectors whose golden expectations derive from
 a real 314-event record — event hashes, the head hash, a Merkle
 inclusion proof checked against the anchor's signed root, an
 Ed25519 anchor vector (public key only) — plus five negative

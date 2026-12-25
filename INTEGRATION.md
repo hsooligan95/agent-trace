@@ -121,6 +121,62 @@ Result, read back from the store and the dashboard API:
 - dashboard `/api/state`: traces `[trace-drill-64898b97,
   trace-music-maker-95087f2a]`, active trace = the music-maker run
 
+## Record a Claude Code session
+
+`integrations/claude-code/claude-trace.sh` runs `claude` with whatever
+arguments you give it, then turns the session's own transcript into drop
+lines under source `claude-lane`:
+
+```bash
+export AGENTTRACE_DROP=claude.jsonl AGENTTRACE_TRACE_ID=trace-my-task
+integrations/claude-code/claude-trace.sh -p "fix the failing test"
+agenttrace ingest --store <store.jsonl> --drop claude.jsonl --source claude-lane
+```
+
+For a session that is already running, or was never wrapped, point the
+producer at the transcript. It appends only what is new, so you can
+repeat it while the session works:
+
+```bash
+python -m agenttrace.producers.claude_code \
+    ~/.claude/projects/<project>/<session>.jsonl \
+    --drop claude.jsonl --trace-id trace-my-task
+```
+
+It records commands with exit codes, test summaries, edited file paths,
+and tool calls the permission system refused. It does not record
+prompts, replies, command output or file contents. Commands are scrubbed
+for known secret shapes, and a secret of an unknown shape typed into a
+command would be recorded, so keep secrets out of command lines.
+
+## The events an auditor asks for (NIST AU-2)
+
+AgentTrace records what producers emit. Three kinds of event are easy to
+leave out because the program works without them: policy decisions, use
+of an identity, and configuration changes. Emit them where they happen.
+From shell, with `emit-drop.sh` sourced:
+
+```bash au2
+agenttrace_emit run_started '{"command": ["triage", "--ticket", "4412"]}'
+agenttrace_emit dispatch_started '{"model": "example-model-5.6"}'
+agenttrace_emit policy_decision '{"tool": "refund", "effect": "deny", "reason": "over limit", "policy": "refunds-v3"}'
+agenttrace_emit identity_use '{"identity": "svc-triage", "used_for": "crm.read", "key_id": "ab12cd34"}'
+agenttrace_emit config_change '{"setting": "refund_limit_usd", "old_value": "50", "new_value": "100", "changed_by": "ops"}'
+agenttrace_emit run_finished '{"command": ["triage", "--ticket", "4412"], "exit_code": 0}'
+```
+
+| AU-2 event | Emit |
+|---|---|
+| Prompts and tasks | `run_started` with `command` |
+| Model calls | `dispatch_started` with `model`, version included |
+| Tool calls and results | `run_finished` with `command` and `exit_code` |
+| Policy decisions | `policy_decision` with `tool`, `effect`, `reason` |
+| Identity use | `identity_use` with the identity's **name** or key id, never the credential |
+| Configuration changes | `config_change` with the old and new value |
+
+`checks/au2_coverage.py <store> --out result.json` reports which of the
+six a real store holds. It cannot see an event nobody emitted.
+
 ## Verify / view any integrated project
 
 ```bash

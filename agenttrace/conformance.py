@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import anchor as anchor_mod
+from . import costing as costing_mod
 from . import merkle as merkle_mod
 from . import store as store_mod
 from . import witness as witness_mod
@@ -99,7 +100,8 @@ def _run_vector(kit: Path, vector: dict) -> VectorResult:
                                     f"{result.broken_seq}: {result.detail}")
             return VectorResult(vid, True, result.detail)
         if check == "anchor_log_verify":
-            result = anchor_mod.verify_anchor_log(kit / vector["anchors"])
+            result = anchor_mod.verify_anchor_log(
+                kit / vector["anchors"], require_key=vector.get("require_key"))
             if result.ok != expect["ok"]:
                 return VectorResult(vid, False,
                                     f"anchor log ok={result.ok}, expected "
@@ -118,7 +120,8 @@ def _run_vector(kit: Path, vector: dict) -> VectorResult:
             return VectorResult(vid, True, result.detail)
         if check == "anchored_verify":
             result = anchor_mod.verify_against_anchors(
-                kit / vector["store"], kit / vector["anchors"])
+                kit / vector["store"], kit / vector["anchors"],
+                require_key=vector.get("require_key"))
             if result.ok != expect["ok"]:
                 return VectorResult(vid, False,
                                     f"anchored ok={result.ok}, expected "
@@ -185,7 +188,22 @@ def _run_vector(kit: Path, vector: dict) -> VectorResult:
                 return VectorResult(vid, False,
                                     f"witness ok={ok}, expected "
                                     f"{expect['ok']} ({detail})")
-            return VectorResult(vid, True, detail)
+            bad = _expect_detail(detail, expect)
+            return VectorResult(vid, not bad, bad or detail)
+        if check == "cost_totals":
+            try:
+                totals = costing_mod.customer_totals(
+                    store_mod.load_events(kit / vector["store"]))
+            except costing_mod.CostRecordError as exc:
+                bad = _expect_detail(str(exc), expect)
+                if expect["ok"] or exc.seq != expect["broken_seq"]:
+                    bad = f"refused at seq {exc.seq}: {exc}"
+                return VectorResult(vid, not bad, bad or
+                                    f"refused as pinned: {exc}")
+            got = {c: t["total_usd"] for c, t in totals.items()}
+            return VectorResult(vid, bool(expect["ok"])
+                                and got == expect["totals"],
+                                f"totals {got}")
         return VectorResult(vid, False, f"unknown check {check!r}")
     except Exception as exc:  # a vector that crashes the checker fails
         return VectorResult(vid, False, f"{type(exc).__name__}: {exc}")

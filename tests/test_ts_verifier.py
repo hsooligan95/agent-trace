@@ -1,7 +1,7 @@
 """TypeScript/Python verifier agreement: the clean-room TypeScript
 verifier in implementations/ts-verifier/ was written from
 docs/FORMAT.md and the conformance kit alone (2026-12-17) — it must
-pass all 18 conformance vectors, including the seven negatives with
+pass all 24 conformance vectors, including the ten negatives with
 their pinned check, seq, and failure detail. Where Node is
 available the kit run executes; where it is not, the run skips
 rather than claiming a pass it did not run. The scaffold itself is
@@ -44,4 +44,4 @@ def test_ts_verifier_passes_conformance_kit():
         [node, str(IMPL / "run-vectors.ts")],
         capture_output=True, text=True, timeout=300, cwd=ROOT)
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "18/18 PASS" in run.stdout
+    assert "24/24 PASS" in run.stdout
