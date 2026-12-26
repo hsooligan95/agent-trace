@@ -29,6 +29,7 @@ Conventions used below:
 | 1 | Verification failed (broken at the reported `seq`), an anchor or witness check failed, or `diff` found divergences. |
 | 2 | Usage or schema error — including an unknown `schema_version`, which fails loudly by design, and "no store given and none saved". |
 | 3 | For `verify`: the chain is intact but capture is INCOMPLETE — attested runs with declared gaps or re-derived count mismatches. Integrity failure (1) takes precedence; the completeness line prints either way. |
+| 4 | For `verify` and `prove --check`: the files are intact, but the signer is not a key you required (`Signer MISMATCH`). The pack commands report this in words and exit 1. |
 | 130 | Cancelled (Ctrl-C or closed input). |
 
 A typo'd command gets a suggestion instead of only usage text:
@@ -71,7 +72,7 @@ Saved your settings to ~/.agenttrace/config.json.
 From now on these just work, no paths to remember:
   agenttrace verify     — check the record is intact
   agenttrace anchor     — sign the latest state of the record
-  agenttrace witness    — record the anchor in the public witness log
+  agenttrace witness    — add the anchor to the witness log you publish
   agenttrace demo       — a 60-second tour of what this does
   agenttrace dashboard  — the visual view (read-only)
 ```

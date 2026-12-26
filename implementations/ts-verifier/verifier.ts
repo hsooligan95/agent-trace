@@ -248,7 +248,7 @@ export function verifyAnchorLog(entries: Iterable<ObjectValue>, key?: string, ex
     }
     if (required && !required.has(entry.key_id) && !(equalInteger(entry.version, 3)
         && required.has(base64(entry.public_key, 32).toString('hex'))))
-      return fail(`signer mismatch: ${label} was signed by key ${entry.key_id}, not by the required key`, 'anchor_key_pin');
+      return fail(`signer mismatch: ${label} was signed by key ${entry.key_id}, not by the required key`, 'anchor_key_pin', 4);
     if (!integer(entry.event_count) || BigInt(entry.event_count) < 0n || typeof entry.head !== 'string'
         || typeof entry.anchored_at !== 'string' || typeof entry.environment !== 'string')
       return fail(`${label} invalid anchor fields`, 'anchor_schema');

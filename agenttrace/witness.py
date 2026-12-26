@@ -1,4 +1,4 @@
-"""The public witness log — anchor digests, published.
+"""The witness log — anchor digests, built to be published.
 
 The anchor log lives wherever the operator keeps it; a determined
 operator could rewrite it and re-sign the history (with the Ed25519

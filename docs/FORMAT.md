@@ -364,8 +364,9 @@ CLI surface (`agenttrace verify`): exit 0 = chain intact and, when
 an anchor log is given, head anchored; exit 1 = chain broken or
 anchored verification failed; exit 2 = anchored verification
 could not be performed (e.g. an HMAC anchor log and no signing key
-available). An unsupported schema version surfaces as a schema
-error, exit 2.
+available); exit 3 = chain intact but capture incomplete
+(`ci/CAPTURE_COMPLETENESS_SPEC.md`); exit 4 = signer mismatch (§7.4).
+An unsupported schema version surfaces as a schema error, exit 2.
 
 ### 7.4 Signer authentication
 
@@ -381,7 +382,7 @@ them. A verifier MUST therefore let the caller supply one or more
 - The check runs on every anchor entry, after its signature verifies
   (§7.1 step 2). The entry passes if its `key_id`, or for version 3
   its `public_key`, is among the required keys. Otherwise the whole
-  verification fails, exit 1, with a detail containing `signer
+  verification fails, exit 4, with a detail containing `signer
   mismatch`. That outcome MUST be distinguishable from a damaged
   entry, whose detail is `signature mismatch`.
 - Several required keys mean any of them is acceptable. That is how
@@ -432,7 +433,8 @@ schema version), unsupported anchor versions or algorithms,
 missing or unusable HMAC key material, inaccessible inputs.
 Exit 1 means verification **was performed and failed**: hash,
 linkage, sequence, signature, anchor-match, Merkle, or witness
-mismatches. Exit 0 is verified. The reference CLI's behavior on
+mismatches. Exit 4 is the one performed-and-failed class with its own
+code: a required key did not sign (§7.4). Exit 0 is verified. The reference CLI's behavior on
 the three probed classes (missing field, malformed JSON,
 unsupported version — all exit 2) was re-confirmed empirically
 when this section was written.
@@ -462,7 +464,7 @@ when this section was written.
 | E21 | **Clarified.** An anchor log with zero anchor-kind entries verifies successfully with `anchors_checked` 0; §7.2's "no anchors" means zero anchor-kind entries, however many operational records the file holds. |
 | E22 | **Implementation-defined.** Exact-match success and no-match detail strings beyond the kit's pinned substrings are implementation-defined. The empty-store branch is evaluated only after the anchor log itself verifies. |
 | E23 | **Implementation-defined.** `last_good_anchor` population after a match (last signature-verified vs the matching anchor) is implementation-defined; `anchors_checked` is always the whole-log anchor count. |
-| E24 | **Clarified.** The consolidated exit table above governs: input/schema/unsupported/cannot-perform classes are exit 2; performed-and-failed classes are exit 1. Diagnostics must never include key material. |
+| E24 | **Clarified.** The consolidated exit table above governs: input/schema/unsupported/cannot-perform classes are exit 2; performed-and-failed classes are exit 1, except a signer mismatch (§7.4), exit 4. Diagnostics must never include key material. |
 | E25 | **Implementation-defined.** CLI result serialization and check identifiers beyond the names §§3.1/7.1/7.2 pin are implementation-defined. |
 | E26 | **Implementation-defined.** Command composition (e.g. verifying a witness log together with a store) and cross-operation failure precedence are CLI conventions, not format contract. |
 | E27 | **Clarified (2026-12-25).** `anchored_at` order is not a verification condition. The signature links (§7.1 step 1) fix the order of anchors. `anchored_at` is the signer's own clock: it can step back honestly (clock correction, a second machine), and a dishonest signer can write any value, so failing on it would report clock drift as tampering and stop no one. For time that does not depend on the signer, use the `tsa` timestamp or a Rekor entry. Pinned by `golden-anchored-at-steps-back`. |

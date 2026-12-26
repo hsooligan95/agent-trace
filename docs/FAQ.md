@@ -9,7 +9,7 @@ The software is MIT-licensed and runs on your own machines: no hosted
 service, no account, no per-event pricing in the code. Your costs are
 the disk the store uses and the CPU to hash events. The one optional
 dependency is the `cryptography` package, needed only for Ed25519
-(public-key) anchors — `pip install "agenttrace[signing]"`. The HMAC
+(public-key) anchors — `pip install cryptography`. The HMAC
 path is standard-library only.
 
 ## 2. How fast does the store grow, and is there rotation?

@@ -18,13 +18,14 @@ agenttrace verify --store store.jsonl --anchors anchors.jsonl \
 |---|---|---|
 | `Signer OK` | Every anchor is signed by a key you required. | 0 |
 | `Signer NOT AUTHENTICATED` | You did not say which key to require. The record is consistent; its author is unchecked. | 0 |
-| `Signer MISMATCH` | The signatures are valid but another key made them. Not damage: a different signer. | 1 |
+| `Signer MISMATCH` | The signatures are valid but another key made them. Not damage: a different signer. | 4 |
 | `Anchor FAILED` | Ordinary damage: something was altered after signing. | 1 |
 
 `--require-key` takes a 16-character key id or the full public key
 (base64 or 64 hex). The full key is the stronger choice, because a key
 id is only the first 64 bits of the key's hash. Repeat the flag to
-accept an old and a new key after a rotation. Set
+accept an old and a new key after a rotation: every anchor in the log must
+be signed by a key you listed. `--require-key-id` is the same flag. Set
 `AGENTTRACE_REQUIRE_KEY` (comma-separated) to require a key everywhere:
 `verify`, `witness`, `evidence`, `bundle`, `questionnaire`, `prove`,
 `export-siem` and the dashboard all honour it. The TypeScript verifier

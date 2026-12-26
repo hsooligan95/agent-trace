@@ -153,6 +153,8 @@ Use the format's exit-code split:
 - `2`: verification could not be performed: input, schema, usage, unsupported
   capability, or unavailable verification material such as a required HMAC
   key.
+- `4`: every signature is valid, but a required key did not make one of them
+  (FORMAT.md §7.4). A signer mismatch, not damage.
 
 Return one verdict for the requested verification. On failure, name the first
 failing check and give the required detail; do not report a later success as

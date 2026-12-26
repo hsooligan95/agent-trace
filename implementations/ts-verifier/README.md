@@ -2,7 +2,10 @@
 
 Independent implementation from `docs/FORMAT.md` and the permitted conformance
 kit data/README only. No AgentTrace source, existing tests, vector generator, or
-interop implementation was consulted or imported. No npm packages, build step,
+interop implementation was consulted or imported. That describes the original
+verifier. Three checks were added on 2026-12-25 by an author who had read the Python
+code, so they are a second implementation but not a clean-room one: the required-signer
+check, witness metadata agreement, and cost totals. No npm packages, build step,
 package installation, Python runtime, commits, or network access are required.
 
 Requires Node 24 (validated with v24.15.0). Commands below run from the repository

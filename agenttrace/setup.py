@@ -82,7 +82,9 @@ def _ensure_ed25519_key(say):
         anchor_mod.save_ed25519_key(private, config_mod.ed25519_key_path())
     except ValueError as exc:
         say(f"  public-key signing unavailable: {exc}")
-        say("  (anchors will use the shared-secret key instead)")
+        say("  (anchors will use the shared-secret key instead, which an "
+            "outside assessor cannot check. Install it and run setup again "
+            "before recording anything you plan to share)")
         return None
     say(f"  public-key signing: created at {config_mod.ed25519_key_path()}")
     say(f"  your public fingerprint: {anchor_mod.ed25519_key_id(private)} — "
@@ -156,8 +158,8 @@ def run_setup(ask=input, say=print, *, yes: bool = False,
     say("  agenttrace verify     — check the record is intact")
     if signing:
         say("  agenttrace anchor     — sign the latest state of the record")
-        say("  agenttrace witness    — record the anchor in the public "
-            "witness log")
+        say("  agenttrace witness    — add the anchor to the witness "
+            "log you publish")
     say("  agenttrace demo       — a 60-second tour of what this does")
     say("  agenttrace dashboard  — the visual view (read-only)")
     return 0

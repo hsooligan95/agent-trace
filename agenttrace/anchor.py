@@ -184,7 +184,7 @@ def _ed25519():
     except ImportError as exc:
         raise ValueError(
             "Ed25519 signing needs the 'cryptography' package — "
-            "install it with: pip install \"agenttrace[signing]\"") from exc
+            "install it with: pip install cryptography") from exc
     return Ed25519PrivateKey, Ed25519PublicKey
 
 

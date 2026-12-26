@@ -104,7 +104,7 @@ def test_unpinned_forgery_passes_but_says_signer_unauthenticated(
 
 def test_pinned_forgery_is_signer_mismatch(forged, capsys):
     out, forger = forged
-    assert cli_main(["verify", *paths(out), "--require-key", TRUSTED]) == 1
+    assert cli_main(["verify", *paths(out), "--require-key", TRUSTED]) == 4
     text = capsys.readouterr().out
     assert "Signer MISMATCH" in text
     assert forger in text and TRUSTED in text
@@ -136,7 +136,7 @@ def test_corruption_stays_distinct_from_signer_mismatch(genuine, capsys):
 
 def test_env_var_pins(forged, monkeypatch, capsys):
     monkeypatch.setenv("AGENTTRACE_REQUIRE_KEY", TRUSTED)
-    assert cli_main(["verify", *paths(forged[0])]) == 1
+    assert cli_main(["verify", *paths(forged[0])]) == 4
     assert "Signer MISMATCH" in capsys.readouterr().out
 
 
@@ -149,7 +149,7 @@ def test_flag_overrides_env(genuine, monkeypatch):
 def test_rotation_accepts_any_listed_key_and_no_other(forged):
     out, forger = forged
     args = ["verify", *paths(out), "--require-key", TRUSTED]
-    assert cli_main(args) == 1
+    assert cli_main(args) == 4
     assert cli_main([*args, "--require-key", forger]) == 0
 
 
@@ -221,7 +221,7 @@ def test_prove_check_honours_the_pin(genuine, forged, tmp_path, capsys):
         return cli_main(["prove", "--check", str(out),
                          "--require-key", TRUSTED])
     assert run(genuine) == 0
-    assert run(forged[0]) == 1
+    assert run(forged[0]) == 4
     assert "Signer MISMATCH" in capsys.readouterr().out
 
 

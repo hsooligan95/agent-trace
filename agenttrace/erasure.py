@@ -50,7 +50,7 @@ def _aesgcm():
     except ImportError as exc:
         raise ValueError(
             "crypto-shredded erasure needs the 'cryptography' package "
-            "— pip install \"agenttrace[signing]\"") from exc
+            "— pip install cryptography") from exc
     return AESGCM
 
 

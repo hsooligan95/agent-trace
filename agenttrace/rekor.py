@@ -308,7 +308,7 @@ def _load_log_key(public_key):
         raise ValueError(
             "checkpoint verification needs the 'cryptography' "
             "package — install it with: "
-            "pip install \"agenttrace[signing]\"") from exc
+            "pip install cryptography") from exc
     if isinstance(public_key, str):
         data = public_key.encode()
     else:

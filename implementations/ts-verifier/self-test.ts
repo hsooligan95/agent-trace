@@ -108,6 +108,7 @@ test('Ed25519 fingerprints, pinning, chaining across failure records, tsa exclus
   assert.equal(verifyAnchorLog([a], undefined, a.key_id).ok, true);
   assert.equal(verifyAnchorLog([a], undefined, a.public_key).ok, true);
   assert.equal(verifyAnchorLog([a], undefined, `${'0'.repeat(16)},${a.key_id}`).ok, true);
+  assert.equal(verifyAnchorLog([a], undefined, '0'.repeat(16)).exit_code, 4);
   assert.equal(verifyAnchorLog([a], undefined, '0'.repeat(16)).check, 'anchor_key_pin');
   assert.equal(verifyAgainstAnchors([], [], undefined, a.key_id).ok, false);
   assert.throws(() => verifyAnchorLog([a], undefined, 'wrong'), /unusable required key/);

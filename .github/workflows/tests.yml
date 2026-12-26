@@ -1,0 +1,33 @@
+# Every push and pull request: the full suite, the README's test count,
+# and the TypeScript verifier. Added after a push made from a stale copy
+# overwrote newer code and left main failing with nothing to say so.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q
+      - name: README test count matches what pytest collects
+        run: |
+          n=$(python -m pytest --collect-only -q | grep -oE '^[0-9]+ tests collected' | cut -d' ' -f1)
+          test -n "$n" && grep -q "# $n tests" README.md
+      - run: node implementations/ts-verifier/self-test.ts
+      - run: node implementations/ts-verifier/run-vectors.ts

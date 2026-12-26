@@ -9,13 +9,16 @@ Exit codes: 0 = success (for verify: chain intact); 1 = verification
 failed (broken at the reported seq); 2 = usage or schema error --
 including an unknown schema version, which fails loudly by design;
 3 = verify only: chain intact but capture completeness INCOMPLETE
-(ci/CAPTURE_COMPLETENESS_SPEC.md).
+(ci/CAPTURE_COMPLETENESS_SPEC.md); 4 = verify and prove --check only:
+intact, but signed by a key other than the required one.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import difflib
+import hashlib
 import sys
 from pathlib import Path
 
@@ -60,6 +63,16 @@ class FriendlyParser(argparse.ArgumentParser):
             if close:
                 message += f"\nDid you mean `agenttrace {close[0]}`?"
         super().error(message)
+
+
+def _add_require_key(p) -> None:
+    p.add_argument("--require-key", "--require-key-id", action="append",
+                   dest="require_key", metavar="KEY",
+                   help="fail unless every anchor was signed by this key: "
+                        "the operator's 16-character key id or full public "
+                        "key, which you got from somewhere other than these "
+                        "files. Repeat it to accept a rotated key (default: "
+                        "$AGENTTRACE_REQUIRE_KEY)")
 
 
 def print_home() -> int:
@@ -208,11 +221,6 @@ def cmd_verify(args) -> int:
 
 
 def _cmd_verify_impl(args) -> int:
-    if getattr(args, "require_key_id", None) and not args.anchors:
-        print("cannot authenticate the signer without an anchor log: "
-              "pass --anchors together with --require-key-id",
-              file=sys.stderr)
-        return 2
     result = store_mod.verify(args.store)
     comp_lines, comp_incomplete = _completeness_lines(args.store)
     if not result.ok:
@@ -230,21 +238,27 @@ def _cmd_verify_impl(args) -> int:
     # COMPLETE keep the historical exit 0.
     comp_code = 3 if comp_incomplete else 0
     if not args.anchors:
+        if args.require_key:
+            print("a signer is required but no anchor log was given: pass "
+                  "--anchors", file=sys.stderr)
+            return 2
         return comp_code
     # Strict mode (Red Team F1): the chain alone proves consistency,
     # not provenance -- check the signed head against the anchor log.
     # The HMAC key is optional now: Ed25519 anchors verify with the
-    # public key in the record, no secret anywhere — but that key
-    # comes from the record itself, so it does not authenticate the
-    # signer; --require-key-id (below) is the authentication check.
+    # public key in the record, no secret anywhere.
     from . import anchor as anchor_mod
     try:
         key = anchor_mod.key_from_env()
     except ValueError:
         key = None
-    anchored = anchor_mod.verify_against_anchors(args.store, args.anchors, key)
+    anchored = anchor_mod.verify_against_anchors(
+        args.store, args.anchors, key, require_key=args.require_key)
     if anchored.ok:
         print(f"Anchor OK — {anchored.detail}")
+        if anchored.signers:
+            print("Signer "
+                  + anchor_mod.signer_status(anchored, args.require_key))
         block = (anchored.last_good_anchor or {}).get("signer_isolation")
         if not block:
             # The matched anchor may predate grading while a LATER
@@ -264,34 +278,12 @@ def _cmd_verify_impl(args) -> int:
         if block:
             from . import signer_isolation as si_mod
             print(si_mod.summary_line(block))
-        required = getattr(args, "require_key_id", None)
-        if required:
-            # Signer authentication (Roth rec #7, 2026-12-24): anchor
-            # signatures verify against the public key INSIDE the
-            # record, so a fully re-signed forgery passes above.
-            # Pinning the expected key_id — obtained out-of-band —
-            # is what authenticates WHO signed. Exit 4 is distinct:
-            # not corruption (1), not usage (2), not a declared
-            # completeness gap (3) — the signer is not the trusted one.
-            # Only the anchor(s) sealing THIS head authenticate it:
-            # anchor logs legitimately span key rotations, so older
-            # anchors under retired keys are named, not failed.
-            head = (anchored.last_good_anchor or {}).get("head")
-            entries = [e for e in anchor_mod.load_anchor_entries(
-                args.anchors) if e.get("kind") == "anchor"
-                and e.get("head") == head]
-            for e in entries:
-                if e.get("key_id") != required:
-                    print(f"Signer FAILED — signer mismatch: the anchor "
-                          f"sealing this head (event_count "
-                          f"{e.get('event_count')}) was signed by key "
-                          f"{e.get('key_id')}, not the required key "
-                          f"{required}")
-                    return 4
-            print(f"Signer OK — the anchor sealing this head was signed "
-                  f"by the required key {required}")
         return comp_code
-    if key is None and "needs the signing key" in anchored.detail:
+    if anchored.state == "signer_mismatch":
+        # Its own first word: the files are intact, the signer is wrong.
+        print(f"Signer MISMATCH — {anchored.detail}")
+        return 4
+    if anchored.state == "needs_key":
         print(f"anchored verification unavailable: {anchored.detail}",
               file=sys.stderr)
         return 2
@@ -301,15 +293,18 @@ def _cmd_verify_impl(args) -> int:
 
 def _witness_default(anchors):
     """Find the witness log that belongs to an anchor log, if one
-    exists: `<anchors>.witness.jsonl`, or the sibling with 'anchors'
-    swapped for 'witness' (swarm-anchors.jsonl → swarm-witness.jsonl)."""
+    exists: where `agenttrace witness` writes by default, then
+    `<anchors>.witness.jsonl`, then the sibling with 'anchors' swapped
+    for 'witness' (swarm-anchors.jsonl → swarm-witness.jsonl)."""
     if not anchors:
         return None
-    candidates = [str(anchors) + ".witness.jsonl",
-                  str(anchors).replace("anchors", "witness")]
+    log = Path(anchors)
+    candidates = [log.with_suffix(".witness.jsonl"),
+                  Path(str(anchors) + ".witness.jsonl"),
+                  log.with_name(log.name.replace("anchors", "witness"))]
     for cand in candidates:
-        if Path(cand).exists():
-            return cand
+        if cand != log and cand.exists():
+            return str(cand)
     return None
 
 
@@ -326,7 +321,8 @@ def _cmd_evidence_impl(args) -> int:
     from . import evidence as evidence_mod
     if not args.witness:
         args.witness = _witness_default(args.anchors)
-    report = evidence_mod.gather(args.store, args.anchors, args.witness)
+    report = evidence_mod.gather(args.store, args.anchors, args.witness,
+                                 require_key=args.require_key)
     if getattr(args, "format", "md") == "pdf":
         from . import pdf as pdf_mod
         data = pdf_mod.render_pdf(report)
@@ -396,12 +392,22 @@ def _cmd_prove_impl(args) -> int:
         if anchor_entry.get("version") == 3 and anchor_entry.get("sig_alg") != "ed25519":
             raise ValueError("version 3 anchors require sig_alg ed25519")
         if anchor_entry.get("sig_alg") == "ed25519":
+            if anchor_entry.get("key_id") != hashlib.sha256(base64.b64decode(
+                    anchor_entry["public_key"])).hexdigest()[:16]:
+                print("Proof INVALID — the anchor's key_id does not match "
+                      "its public key (the key was substituted)")
+                return 1
             ok = anchor_mod._verify_ed25519(anchor_entry["public_key"],
                                             anchor_entry["signature"],
                                             payload)
             who = f"Ed25519 signature (key {anchor_entry.get('key_id')})"
         else:
             key = _hmac_key_or_none(anchor_mod)
+            if key is None and args.require_key:
+                print("cannot authenticate the signer: the anchor is "
+                      "HMAC-signed and no signing key is available here",
+                      file=sys.stderr)
+                return 2
             if key is None:
                 print(f"Proof HOLDS cryptographically (event → Merkle "
                       f"root {proof['root'][:16]}…); the anchor is "
@@ -414,10 +420,19 @@ def _cmd_prove_impl(args) -> int:
             print("Proof INVALID — the anchor's own signature does not "
                   "verify")
             return 1
+        if not anchor_mod.signer_allowed(anchor_entry, args.require_key):
+            print(f"Signer MISMATCH — the proof is self-consistent but its "
+                  f"anchor was signed by key {anchor_entry.get('key_id')}, "
+                  f"not by the required key "
+                  f"{', '.join(sorted(args.require_key))}")
+            return 4
         print(f"Proof OK — event seq {event['seq']} is in the record "
               f"anchored at {anchor_entry['event_count']} events "
               f"({anchor_entry.get('anchored_at')}); {who} verified; "
               f"no other event was disclosed.")
+        print("Signer " + anchor_mod.signer_status(
+            anchor_mod.AnchorResult(True, signers=(anchor_entry["key_id"],)),
+            args.require_key))
         return 0
     if not args.store or not args.seq:
         print("prove needs --store and --seq (or --check FILE)",
@@ -427,6 +442,14 @@ def _cmd_prove_impl(args) -> int:
         print("prove needs an anchor log (--anchors or a saved one)",
               file=sys.stderr)
         return 2
+    if args.require_key:
+        pinned = anchor_mod.verify_anchor_log(
+            args.anchors, _hmac_key_or_none(anchor_mod),
+            require_key=args.require_key)
+        if not pinned.ok:
+            print(f"cannot prove from this anchor log: {pinned.detail}",
+                  file=sys.stderr)
+            return 1
     events = store_mod.load_events(args.store)
     by_seq = {e["seq"]: e for e in events}
     if args.seq not in by_seq:
@@ -562,7 +585,8 @@ def cmd_bundle(args) -> int:
     if not args.witness:
         args.witness = _witness_default(args.anchors)
     report = evidence_mod.build_bundle(args.store, args.anchors,
-                                       args.witness, args.out)
+                                       args.witness, args.out,
+                                       require_key=args.require_key)
     _record_access(args.store, "bundle", args.out)
     ok = evidence_mod.verified(report)
     print(f"bundle written to {args.out} "
@@ -576,7 +600,8 @@ def cmd_questionnaire(args) -> int:
     if not args.witness:
         args.witness = _witness_default(args.anchors)
     q = questionnaire_mod.build_questionnaire(args.store, args.anchors,
-                                              args.witness)
+                                              args.witness,
+                                              require_key=args.require_key)
     if getattr(args, "format", "md") == "json":
         text = _json.dumps(q, indent=2) + "\n"
     else:
@@ -592,6 +617,10 @@ def cmd_questionnaire(args) -> int:
           f"answered from the record, {s['not_evidenced']} NOT "
           f"EVIDENCED (chain {'OK' if q['chain_ok'] else 'BROKEN'})",
           file=sys.stderr)
+    if q["signer_unmet"]:
+        print("questionnaire: the required signer was not authenticated",
+              file=sys.stderr)
+        return 1
     return 0 if q["chain_ok"] else 1
 
 
@@ -639,7 +668,8 @@ def cmd_export_siem(args) -> int:
     try:
         summary = siem_mod.export_siem(args.store, args.anchors,
                                        args.format, out=args.out,
-                                       webhook=args.webhook)
+                                       webhook=args.webhook,
+                                       require_key=args.require_key)
     except RuntimeError as exc:
         print(f"siem export failed: {exc}", file=sys.stderr)
         return 2
@@ -885,9 +915,16 @@ def cmd_witness(args) -> int:
     key = _hmac_key_or_none(anchor_mod)
     try:
         if args.verify:
-            ok, detail = witness_mod.verify_witness(args.anchors, out, key)
+            ok, detail = witness_mod.verify_witness(
+                args.anchors, out, key, require_key=args.require_key)
             print(f"Witness {'OK' if ok else 'FAILED'} — {detail}")
             return 0 if ok else 1
+        if args.require_key:
+            pinned = anchor_mod.verify_anchor_log(
+                args.anchors, key, require_key=args.require_key)
+            if not pinned.ok:
+                print(f"Witness FAILED — anchor log: {pinned.detail}")
+                return 1
         if getattr(args, "check_rekor", False):
             from . import rekor as rekor_mod
             records = [r for r in witness_mod.load_witness_entries(out)
@@ -962,6 +999,14 @@ def cmd_provenance(args) -> int:
 
 def cmd_cost(args) -> int:
     from . import costing as costing_mod
+    try:
+        return _cmd_cost_impl(args, costing_mod)
+    except costing_mod.CostRecordError as exc:
+        print(f"cannot total costs: {exc}", file=sys.stderr)
+        return 1
+
+
+def _cmd_cost_impl(args, costing_mod) -> int:
     if args.action == "record":
         if not args.customer or args.amount is None:
             print("cost record needs --customer and --amount",
@@ -1219,17 +1264,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
     p.add_argument("--anchors",
                    help="anchor log to also check the signed chain head "
-                        "against (strict mode; Ed25519 anchor signatures "
-                        "verify with the public key carried in the record "
-                        "— that proves consistency, NOT who signed; use "
-                        "--require-key-id to authenticate the signer. "
-                        "HMAC anchors use the saved/env signing key)")
-    p.add_argument("--require-key-id", metavar="KEY_ID",
-                   help="require every anchor to be signed by this key "
-                        "ID (the signer's public-key fingerprint, "
-                        "obtained out-of-band — never from the record "
-                        "itself); a different signer fails with exit 4 "
-                        "(signer mismatch). Needs --anchors")
+                        "against (strict mode; Ed25519 anchors need no "
+                        "secret, HMAC anchors use the saved/env signing "
+                        "key). Add --require-key to also check who signed")
+    _add_require_key(p)
     p.set_defaults(func=cmd_verify)
 
     p = sub.add_parser("anchor", help="sign the store's chain head and "
@@ -1260,7 +1298,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_anchor)
 
     p = sub.add_parser("witness", help="record the latest anchor's digest "
-                                       "in the public witness log (or check it)")
+                                       "in the witness log you publish (or check it)")
     p.add_argument("--anchors",
                    help="anchor log (default: the path saved by setup)")
     p.add_argument("--out", help="witness log (default: <anchors>.witness.jsonl)")
@@ -1279,6 +1317,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="verify every Rekor record in the witness log "
                         "against the live public log (inclusion proof "
                         "included)")
+    _add_require_key(p)
     p.set_defaults(func=cmd_witness)
 
     p = sub.add_parser("provenance", help="export the decision-"
@@ -1372,6 +1411,7 @@ def main(argv: list[str] | None = None) -> int:
                         "printable pack ending in an auditor signature "
                         "block (write it with --out)")
     p.add_argument("--out", help="write the pack here (default: stdout)")
+    _add_require_key(p)
     p.set_defaults(func=cmd_evidence)
 
     p = sub.add_parser("bundle", help="zip the record + evidence pack + "
@@ -1381,6 +1421,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--anchors", help="anchor log (default: the path saved by setup)")
     p.add_argument("--witness", help="witness log (default: found beside the anchors)")
     p.add_argument("--out", required=True, help="bundle .zip to write")
+    _add_require_key(p)
     p.set_defaults(func=cmd_bundle)
 
     p = sub.add_parser("questionnaire", help="answer a CAIQ/SIG-style "
@@ -1398,6 +1439,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="md: the assessor document. json: the "
                         "machine-readable mapping")
     p.add_argument("--out", help="write the questionnaire here (default: stdout)")
+    _add_require_key(p)
     p.set_defaults(func=cmd_questionnaire)
 
     p = sub.add_parser("retention", help="show or set the record's "
@@ -1453,6 +1495,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", help="write the export here (default: stdout)")
     p.add_argument("--webhook", help="also POST the events (HEC JSON) "
                                      "to this URL")
+    _add_require_key(p)
     p.set_defaults(func=cmd_export_siem)
 
     p = sub.add_parser("attestation", help="export an in-toto "
@@ -1508,7 +1551,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", help="write the proof JSON here (default: stdout)")
     p.add_argument("--check", metavar="FILE",
                    help="verify a proof file instead of generating one "
-                        "(needs nothing but the file for Ed25519 anchors)")
+                        "(needs no secret for Ed25519 anchors; add "
+                        "--require-key to also check who signed)")
+    _add_require_key(p)
     p.set_defaults(func=cmd_prove)
 
     p = sub.add_parser("verify-logsiegel-receipt",
@@ -1675,6 +1720,14 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_diff)
 
     args = parser.parse_args(argv)
+    if hasattr(args, "require_key"):
+        from . import anchor as anchor_mod
+        try:
+            args.require_key = (anchor_mod.required_signers(args.require_key)
+                                or anchor_mod.required_signers_from_env())
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 2
     # Saved settings fill in the paths the user did not pass, so the
     # everyday commands work bare after `agenttrace setup`.
     if getattr(args, "store", None) is None and hasattr(args, "store"):

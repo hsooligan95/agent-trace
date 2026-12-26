@@ -155,7 +155,7 @@ raise SystemExit(main(["anchor", "--store", STORE, "--anchors", ANCHORS]))
 """, home=home)
     assert proc.returncode == 2, proc.stdout + proc.stderr
     assert "needs the 'cryptography' package" in proc.stderr
-    assert 'pip install "agenttrace[signing]"' in proc.stderr
+    assert 'pip install cryptography' in proc.stderr
     assert "Traceback" not in proc.stderr
     assert "ModuleNotFoundError" not in proc.stderr
     assert not (tmp_path / "anchors.jsonl").exists()

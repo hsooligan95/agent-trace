@@ -190,7 +190,7 @@ python -m dashboard.server --store <store.jsonl>   # read-only, :8765
 
 - The package is used from a checkout in the demo above
   (`PYTHONPATH=<agent-trace checkout>`). Installing from git works
-  today (`pip install git+https://github.com/hsooligan95/agent-trace`,
+  today (`pip install git+https://github.com/hsooligan95/agent-trace cryptography`,
   as in the README quickstart); there is no PyPI release yet.
   Metadata and builds are PyPI-ready — the upload
   waits on the maintainer's PyPI token (see PUBLISH.md).

@@ -1,5 +1,6 @@
-"""Signer authentication for `verify --require-key-id` (item 17,
-Roth rec #7, 2026-12-24).
+"""The `--require-key-id` spelling of `--require-key`, and exit 4
+(item 17, Roth rec #7, 2026-12-24). The rest of the signer tests are
+in test_signer_pinning.py.
 
 Anchor signatures verify against the public key carried inside the
 record, so a record re-signed wholesale with a NEW key used to pass
@@ -63,12 +64,13 @@ def test_resigned_forgery_fails_signer_mismatch(tmp_path, trusted_key,
                    str(anchors), "--require-key-id", kid])
     assert rc == 4
     out = capsys.readouterr().out
-    assert "Signer FAILED" in out and "signer mismatch" in out
+    assert "Signer MISMATCH" in out and "signer mismatch" in out
 
 
-def test_key_rotation_old_anchors_do_not_fail(tmp_path, trusted_key):
-    # Anchor logs span rotations: an early anchor under a retired key
-    # must not fail a record whose HEAD anchor is the required signer.
+def test_key_rotation_names_every_accepted_key(tmp_path, trusted_key):
+    # Anchor logs span rotations. FORMAT.md 7.4: every anchor needs a
+    # required key, so the reader lists the retired key too -- nothing
+    # in the record may widen the list by itself.
     path = _store(tmp_path)
     anchors = tmp_path / "anchors.jsonl"
     old_key = anchor.generate_ed25519_key()
@@ -81,12 +83,12 @@ def test_key_rotation_old_anchors_do_not_fail(tmp_path, trusted_key):
     anchor.anchor_store(path, anchors, alg="ed25519",
                         ed25519_key=trusted_key, environment="test")
     kid = anchor.ed25519_key_id(trusted_key)
-    assert cli_main(["verify", "--store", str(path), "--anchors",
-                     str(anchors), "--require-key-id", kid]) == 0
-    # And the retired key no longer authenticates the head.
     old_kid = anchor.ed25519_key_id(old_key)
-    assert cli_main(["verify", "--store", str(path), "--anchors",
-                     str(anchors), "--require-key-id", old_kid]) == 4
+    args = ["verify", "--store", str(path), "--anchors", str(anchors)]
+    assert cli_main([*args, "--require-key-id", kid]) == 4
+    assert cli_main([*args, "--require-key-id", old_kid]) == 4
+    assert cli_main([*args, "--require-key-id", old_kid,
+                     "--require-key-id", kid]) == 0
 
 
 def test_require_key_id_without_anchors_is_usage_error(tmp_path):

@@ -236,7 +236,8 @@ _MAPPING = [
      "Review cadence is the operator's process, not the tool's"),
     ("NIST SP 800-53 AU-9 — protection of audit information",
      "Hash chain (any edit names its exact event) + Ed25519-signed "
-     "anchors + a public witness log; verification needs no secret",
+     "anchors + a witness log built to be published; checking needs no "
+     "secret, only the signer's key id obtained separately",
      "Whoever holds the signing key can sign a rewritten head; the "
      "witness log narrows, not eliminates, that window"),
     ("NIST SP 800-53 AU-11 — audit record retention",
@@ -665,7 +666,7 @@ came from whoever made the bundle. Someone who rewrote the record and
 re-signed it with their own key would produce files that agree with
 each other just as well.
 
-1. Install the tool: `pip install agenttrace` (or use the source).
+1. Install the tool: `pip install git+https://github.com/hsooligan95/agent-trace` (or use the source).
 2. Run: `agenttrace verify --store store.jsonl --anchors anchors.jsonl
    --require-key KEY_ID`, with the key id you obtained separately.
    Expected: `Chain OK`, `Anchor OK` and `Signer OK`. `Signer MISMATCH`
