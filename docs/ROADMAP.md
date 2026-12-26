@@ -562,3 +562,16 @@ is real; so are the counterarguments, which are listed with the plan.
   watch, do not chase). Tracekit and Logsiegel are unchanged
   again, and the bilateral profile still has no published
   example receipt.
+
+  Watch refresh (2026-12-26), correcting two lines above.
+  **SealedRun has shipped**: PyPI carries 15 releases from
+  2026-09-20 to 0.10.1 (2026-12-07), and its published example
+  bundle verifies with its own verifier. Its hybrid Ed25519 +
+  ML-DSA-65 signatures are something AgentTrace does not have.
+  The two bundle formats do not interoperate. **ZizkaDB** 1.1.0
+  (2026-12-23) documents a standalone offline verifier and
+  optional hourly RFC 3161 timestamps of each agent's chain
+  head. The events themselves are still hashed without a key,
+  but with timestamps on, or with a head saved elsewhere, a
+  later rebuild of the chain can be detected. The bilateral
+  receipt profile still has no published example receipt.
