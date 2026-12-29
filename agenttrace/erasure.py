@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import attest, store as store_mod
+from .schema import STORE_FIELDS
 
 ENVELOPE_VERSION = "v1"
 ERASURE_METHOD = "crypto-shredding: per-subject AES-256-GCM key destroyed"
@@ -176,6 +177,14 @@ def append_subject_event(store_path, event: dict, subject_id: str,
     keyring = load_keyring(keyring_path)
     key_bytes = _key_bytes(keyring, subject_id)
     sealed = copy.deepcopy(event)
+    # A source event loaded from a store carries that store's
+    # store-assigned fields (seq / prev_hash / hash). They belong to
+    # the old store: append_events assigns fresh ones, and a stale
+    # hash left in the copy would be hashed into the new event,
+    # sealing a record that fails verification at its own seq.
+    # Strip them here so callers never have to.
+    for field in STORE_FIELDS:
+        sealed.pop(field, None)
     sealed["payload"] = encrypt_payload(event.get("payload", {}),
                                         key_bytes, subject_id)
     store_mod.append_events(store_path, [sealed])

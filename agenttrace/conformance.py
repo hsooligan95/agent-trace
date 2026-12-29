@@ -88,6 +88,12 @@ def _run_vector(kit: Path, vector: dict) -> VectorResult:
                                     f"count {result.count} != expected "
                                     f"{expect['count']}")
             if not expect["ok"]:
+                if "count" in expect and result.count != expect["count"]:
+                    return VectorResult(vid, False,
+                                        f"count {result.count} != expected "
+                                        f"{expect['count']} (FORMAT.md E08: "
+                                        "on failure, the preceding valid "
+                                        "events)")
                 if result.broken_seq != expect.get("broken_seq"):
                     return VectorResult(vid, False,
                                         f"broken_seq {result.broken_seq} != "

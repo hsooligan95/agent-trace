@@ -141,7 +141,7 @@ def run_setup(ask=input, say=print, *, yes: bool = False,
         say(f"  created {store} with a starter trace ({trace_id}).")
     else:
         say(f"  using your existing store at {store} "
-            f"({store_mod.verify(store_path).count} events).")
+            f"({store_mod.verify(store_path).count} verified events).")
     if signing:
         key = config_mod.key_path().read_text(encoding="utf-8").strip()
         entry = anchor_mod.anchor_store(

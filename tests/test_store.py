@@ -88,3 +88,47 @@ def test_append_rejects_unknown_version_event(tmp_path):
     event["schema_version"] = "2"
     with pytest.raises(UnknownSchemaVersionError):
         store.append_events(path, [event])
+
+
+def _events40():
+    evs = []
+    for i in range(40):
+        ts = f"2026-11-21T00:{i // 60:02d}:{i % 60:02d}Z"
+        evs.append(new_event(trace_id="trace-store", ts=ts,
+                             source="agent-canary", agent="agent-canary",
+                             type=f"e{i}", payload={"i": i}))
+    return evs
+
+
+def test_verify_failure_count_is_preceding_valid_events(tmp_path):
+    """FORMAT.md E08: on chain failure, count is the number of
+    preceding valid events; on success it is the full length."""
+    path = tmp_path / "store.jsonl"
+    store.append_events(path, _events40())
+    result = store.verify(path)
+    assert result.ok and result.count == 40 and result.broken_seq is None
+    lines = path.read_text(encoding="utf-8").splitlines()
+    entry = json.loads(lines[9])
+    entry["payload"]["i"] = 999  # mutate seq 10, keep the stored hash
+    lines[9] = json.dumps(entry)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    result = store.verify(path)
+    assert not result.ok
+    assert result.broken_seq == 10
+    assert result.count == 9
+
+
+def test_verify_and_load_failure_count_is_preceding_valid(tmp_path):
+    """E08 applies to verify_and_load_events too (same result type)."""
+    path = tmp_path / "store.jsonl"
+    store.append_events(path, _events40())
+    lines = path.read_text(encoding="utf-8").splitlines()
+    entry = json.loads(lines[9])
+    entry["payload"]["i"] = 999
+    lines[9] = json.dumps(entry)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    result, events = store.verify_and_load_events(path)
+    assert not result.ok
+    assert result.broken_seq == 10
+    assert result.count == 9
+    assert events == []

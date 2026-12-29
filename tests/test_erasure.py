@@ -177,3 +177,31 @@ def test_erasure_of_one_subject_leaves_another_decryptable(tmp_path):
     alice_ev = store.load_events(s)[0]
     with pytest.raises(erasure.KeyUnavailable):
         erasure.decrypt_event(alice_ev, keyring)
+
+
+def test_append_subject_event_from_store_loaded_event(tmp_path):
+    """Regression (2026-12-29): re-capturing an event that had been
+    loaded from a store carried its stale seq / prev_hash / hash into
+    append_subject_event; the new store's hash was computed with the
+    stale hash still in the entry, sealing an event that failed
+    verification at its own seq. append_subject_event must strip the
+    store-assigned fields so store-loaded sources just work."""
+    src = tmp_path / "src.jsonl"
+    store.append_events(src, [_event({"n": 1}), _event({"n": 2})])
+    loaded = store.load_events(src)
+    assert "hash" in loaded[0] and "seq" in loaded[0]  # store-assigned
+    dst, k, _ = _setup(tmp_path)
+    stored = erasure.append_subject_event(dst, loaded[0], "alice", k)
+    result = store.verify(dst)
+    assert result.ok, result.detail
+    assert stored["seq"] == 1
+    # The re-captured event decrypts normally...
+    keyring = erasure.load_keyring(k)
+    restored = erasure.decrypt_event(stored, keyring)
+    assert restored["payload"] == {"n": 1}
+    # ...and erases normally, chain intact throughout.
+    erasure.erase_subject(dst, k, "alice")
+    assert store.verify(dst).ok
+    with pytest.raises(erasure.KeyUnavailable):
+        erasure.decrypt_event(store.load_events(dst)[0],
+                              erasure.load_keyring(k))

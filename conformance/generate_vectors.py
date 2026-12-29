@@ -167,7 +167,7 @@ def main(argv: list[str]) -> int:
         "id": "negative-tampered-payload",
         "check": "chain_verify",
         "store": "negatives/tampered-payload-store.jsonl",
-        "expect": {"ok": False, "broken_seq": 10,
+        "expect": {"ok": False, "broken_seq": 10, "count": 9,
                    "detail_contains": "hash mismatch"},
         "produced_by": "one character flipped in seq 10's payload.line "
                        "of the copied store; agenttrace.store.verify "
@@ -183,7 +183,7 @@ def main(argv: list[str]) -> int:
         "id": "negative-reordered-events",
         "check": "chain_verify",
         "store": "negatives/reordered-store.jsonl",
-        "expect": {"ok": False, "broken_seq": 6,
+        "expect": {"ok": False, "broken_seq": 6, "count": 4,
                    "detail_contains": "seq discontinuity"},
         "produced_by": "store lines for seq 5 and seq 6 swapped; "
                        "agenttrace.store.verify must fail at position "

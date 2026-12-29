@@ -223,3 +223,97 @@ def test_bundle_contents(tmp_path, monkeypatch):
         assert "Verdict: VERIFIED" in zf.read("evidence-pack.md").decode()
         verify_md = zf.read("VERIFY.md").decode()
         assert "agenttrace verify" in verify_md
+
+
+# Extended harness: like _NODE_HARNESS but also prints the rendered
+# check rows, so a test can assert on the chain row's detail text.
+_NODE_HARNESS_ROWS = r"""
+const fs = require("fs");
+const html = fs.readFileSync(process.argv[2], "utf8");
+function blob(id) {
+  const m = html.match(new RegExp('id="' + id + '">([\\s\\S]*?)</script>'));
+  if (!m) { console.error("missing blob " + id); process.exit(2); }
+  return m[1];
+}
+const els = {};
+function el(id) {
+  if (!els[id]) els[id] = {
+    textContent: "", innerHTML: "", className: "", children: [],
+    appendChild(c) { this.children.push(c); },
+    addEventListener() {}
+  };
+  return els[id];
+}
+el("at-events").textContent = blob("at-events");
+el("at-anchors").textContent = blob("at-anchors");
+el("at-witness").textContent = blob("at-witness");
+global.document = {
+  getElementById: el,
+  createElement: () => ({ textContent: "", className: "" })
+};
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+eval(scripts[scripts.length - 1]);
+const t0 = Date.now();
+(function poll() {
+  const v = el("at-verdict").textContent;
+  if (v && v.indexOf("BROWSER VERDICT") === 0) {
+    console.log(v);
+    for (const li of el("at-checks").children) console.log("ROW: " + li.textContent);
+    process.exit(0);
+  }
+  if (Date.now() - t0 > 60000) { console.error("timeout, verdict=" + v); process.exit(3); }
+  setTimeout(poll, 100);
+})();
+"""
+
+
+def _events40():
+    evs = []
+    for i in range(40):
+        ts = f"2026-11-21T00:{i // 60:02d}:{i % 60:02d}Z"
+        evs.append(new_event(trace_id="trace-ev", ts=ts,
+                             source="agent-canary", agent="agent-canary",
+                             type=f"e{i}", payload={"i": i}))
+    return evs
+
+
+@needs_node
+def test_html_pack_browser_verifier_count_matches_e08(tmp_path, monkeypatch):
+    """FORMAT.md E08 in the pack's embedded JS verifier: on chain
+    failure the chain row must report how far verification got (the
+    preceding valid events), as the Python and TS verifiers do in
+    their result count. Regression (2026-12-29): the JS verifier
+    reported only "hash mismatch at seq 10" with no count, while the
+    Python reference returned the full length (40) — the two
+    disagreed with E08 in opposite directions."""
+    monkeypatch.setenv("AGENTTRACE_SIGNING_KEY", KEY)
+    s = tmp_path / "store.jsonl"
+    a = tmp_path / "anchors.jsonl"
+    store.append_events(s, _events40())
+    anchor.anchor_store(s, a, KEY, environment="test")
+    out = tmp_path / "pack.html"
+    rc = main(["evidence", "--store", str(s), "--anchors", str(a),
+               "--format", "html", "--out", str(out)])
+    assert rc == 0
+    harness = tmp_path / "run_pack_verifier_rows.js"
+    harness.write_text(_NODE_HARNESS_ROWS)
+
+    run = subprocess.run([node, str(harness), str(out)],
+                         capture_output=True, text=True, timeout=90)
+    assert run.returncode == 0, run.stderr
+    assert "BROWSER VERDICT: VERIFIED" in run.stdout
+    assert "40 events, every hash recomputed in this browser" in run.stdout
+
+    # Mutate seq 10 inside the pack's embedded copy of the record.
+    import re
+    html = out.read_text()
+    m = re.search(r'id="at-events">([\s\S]*?)</script>', html)
+    evs = json.loads(m.group(1))
+    evs[9]["payload"]["i"] = 999
+    out.write_text(html[:m.start(1)] + json.dumps(evs) + html[m.end(1):])
+    run = subprocess.run([node, str(harness), str(out)],
+                         capture_output=True, text=True, timeout=90)
+    assert run.returncode == 0, run.stderr
+    assert "BROWSER VERDICT: NOT VERIFIED" in run.stdout
+    assert "hash mismatch at seq 10" in run.stdout
+    assert "9 events verified before it" in run.stdout

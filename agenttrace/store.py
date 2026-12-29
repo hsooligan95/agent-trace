@@ -67,8 +67,10 @@ def verify(path: str | Path) -> VerifyResult:
 
     Returns ok=True only if every event's seq, prev_hash linkage, and
     recomputed hash check out. On failure, ``broken_seq`` is the exact
-    stored position where the chain breaks. Raises
-    UnknownSchemaVersionError on an unsupported schema version.
+    stored position where the chain breaks and ``count`` is the number
+    of preceding valid events (FORMAT.md E08); on success ``count``
+    is the full length. Raises UnknownSchemaVersionError on an
+    unsupported schema version.
     """
     path = Path(path)
     lines = [l for l in path.read_text(encoding="utf-8").split("\n") if l.strip()]
@@ -78,14 +80,14 @@ def verify(path: str | Path) -> VerifyResult:
         # Schema gate first: an unknown version must fail loudly even here.
         validate_event(entry, stored=True)
         if entry["seq"] != i:
-            return VerifyResult(False, len(lines), entry.get("seq", i),
+            return VerifyResult(False, i - 1, entry.get("seq", i),
                                 f"seq discontinuity: position {i} holds seq {entry['seq']}")
         if entry["prev_hash"] != prev:
-            return VerifyResult(False, len(lines), entry["seq"],
+            return VerifyResult(False, i - 1, entry["seq"],
                                 "prev_hash does not match the previous event's hash")
         body = {k: v for k, v in entry.items() if k != "hash"}
         if event_hash(body) != entry["hash"]:
-            return VerifyResult(False, len(lines), entry["seq"],
+            return VerifyResult(False, i - 1, entry["seq"],
                                 "hash mismatch: stored event content was altered")
         prev = entry["hash"]
     return VerifyResult(True, len(lines), None, "chain intact")
@@ -109,18 +111,18 @@ def verify_and_load_events(path: str | Path) -> tuple[VerifyResult, list[dict]]:
         validate_event(entry, stored=True)
         if entry["seq"] != i:
             return (VerifyResult(
-                False, len(lines), entry.get("seq", i),
+                False, i - 1, entry.get("seq", i),
                 f"seq discontinuity: position {i} holds seq {entry['seq']}"),
                 [])
         if entry["prev_hash"] != prev:
             return (VerifyResult(
-                False, len(lines), entry["seq"],
+                False, i - 1, entry["seq"],
                 "prev_hash does not match the previous event's hash"),
                 [])
         body = {k: v for k, v in entry.items() if k != "hash"}
         if event_hash(body) != entry["hash"]:
             return (VerifyResult(
-                False, len(lines), entry["seq"],
+                False, i - 1, entry["seq"],
                 "hash mismatch: stored event content was altered"),
                 [])
         events.append(entry)

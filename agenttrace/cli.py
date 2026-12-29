@@ -181,7 +181,7 @@ def cmd_ingest(args) -> int:
         print("nothing to ingest: pass at least one producer artifact", file=sys.stderr)
         return 2
     result = store_mod.verify(args.store)
-    print(f"store now holds {result.count} events; chain ok={result.ok}")
+    print(f"store now holds {result.count} verified events; chain ok={result.ok}")
     return 0 if result.ok else 1
 
 
@@ -225,7 +225,7 @@ def _cmd_verify_impl(args) -> int:
     comp_lines, comp_incomplete = _completeness_lines(args.store)
     if not result.ok:
         print(f"Chain BROKEN at seq {result.broken_seq}: {result.detail} "
-              f"({result.count} events in store)")
+              f"({result.count} events verified before the break)")
         for line in comp_lines:
             print(line)
         return 1

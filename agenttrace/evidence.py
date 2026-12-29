@@ -561,8 +561,8 @@ async function runVerification() {
     var e = events[i], copy = Object.assign({}, e), claimed = copy.hash;
     delete copy.hash;
     var h = await sha256(canonBytes(copy));
-    if (h !== claimed) { chainOk = false; chainDetail = "hash mismatch at seq " + e.seq; break; }
-    if (e.prev_hash !== prev) { chainOk = false; chainDetail = "prev_hash link broken at seq " + e.seq; break; }
+    if (h !== claimed) { chainOk = false; chainDetail = "hash mismatch at seq " + e.seq + " — " + i + " events verified before it"; break; }
+    if (e.prev_hash !== prev) { chainOk = false; chainDetail = "prev_hash link broken at seq " + e.seq + " — " + i + " events verified before it"; break; }
     hashAtSeq[e.seq] = claimed; prev = claimed;
   }
   if (chainOk) chainDetail = events.length + " events, every hash recomputed in this browser";
