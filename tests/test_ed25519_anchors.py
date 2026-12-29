@@ -181,3 +181,46 @@ def test_cli_anchor_ed25519_and_witness(tmp_path, monkeypatch):
     config = json.loads((home / "config.json").read_text(encoding="utf-8"))
     entries = anchor.load_anchor_entries(config["anchors"])
     assert entries[-1]["sig_alg"] == "ed25519"
+
+
+def test_cli_verify_witness_flag(tmp_path, ed_key, capsys):
+    """Backlog 49: `agenttrace verify --witness PATH` cross-checks
+    the named witness log — previously the witness path could only
+    be derived from the anchors path by convention, so a log held
+    under any other name was unreachable from verify. The
+    convention-derived log is still checked by default."""
+    path = _store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, alg="ed25519", ed25519_key=ed_key)
+    # A witness log under a name no convention would find.
+    wpath = tmp_path / "published-elsewhere.jsonl"
+    witness.witness_latest(anchors, wpath)
+
+    rc = cli_main(["verify", "--store", str(path), "--anchors", str(anchors),
+                   "--witness", str(wpath)])
+    out = capsys.readouterr().out
+    assert rc == 0 and "Witness OK" in out
+
+    # A tampered witness record fails the run at the witness check,
+    # after the anchor check itself has passed.
+    record = json.loads(wpath.read_text(encoding="utf-8").splitlines()[0])
+    record["head"] = "0" * 64
+    bad_witness = tmp_path / "bad-witness.jsonl"
+    bad_witness.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    rc = cli_main(["verify", "--store", str(path), "--anchors", str(anchors),
+                   "--witness", str(bad_witness)])
+    out = capsys.readouterr().out
+    assert rc == 1 and "Witness FAILED" in out
+
+    # An explicit witness path that does not exist is a usage error.
+    rc = cli_main(["verify", "--store", str(path), "--anchors", str(anchors),
+                   "--witness", str(tmp_path / "nope.jsonl")])
+    assert rc == 2
+
+    # Convention default: the log beside the anchors is still found
+    # and checked without the flag.
+    wpath2 = tmp_path / "anchors.witness.jsonl"
+    witness.witness_latest(anchors, wpath2)
+    rc = cli_main(["verify", "--store", str(path), "--anchors", str(anchors)])
+    out = capsys.readouterr().out
+    assert rc == 0 and "Witness OK" in out

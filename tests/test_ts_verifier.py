@@ -9,6 +9,7 @@ still checked so it cannot silently rot. Mirrors the pattern of
 tests/test_rust_verifier.py.
 """
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -44,4 +45,6 @@ def test_ts_verifier_passes_conformance_kit():
         [node, str(IMPL / "run-vectors.ts")],
         capture_output=True, text=True, timeout=300, cwd=ROOT)
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "24/24 PASS" in run.stdout
+    total = len(json.loads((ROOT / "conformance" / "vectors.json").read_text(
+        encoding="utf-8"))["vectors"])
+    assert f"{total}/{total} PASS" in run.stdout

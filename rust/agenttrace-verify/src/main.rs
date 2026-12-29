@@ -51,7 +51,9 @@ fn write_canonical_string(s: &str, out: &mut String) {
             c if (c as u32) < 0x20 => {
                 out.push_str(&format!("\\u{:04x}", c as u32));
             }
-            c if (c as u32) > 0x7f => {
+            // Python's ensure_ascii escapes U+007F itself, not only
+            // what sits above it: DEL goes out as the escape too.
+            c if (c as u32) >= 0x7f => {
                 // ensure_ascii: \uXXXX, with a surrogate pair above BMP.
                 let mut buf = [0u16; 2];
                 for unit in c.encode_utf16(&mut buf) {
@@ -68,10 +70,7 @@ fn write_canonical(v: &Value, out: &mut String) {
     match v {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        // serde_json::Number prints integers exactly and floats in
-        // shortest round-trip form, matching Python's repr for the
-        // value shapes this schema carries (rates, costs, counts).
-        Value::Number(n) => out.push_str(&n.to_string()),
+        Value::Number(n) => out.push_str(&canonical_number(n)),
         Value::String(s) => write_canonical_string(s, out),
         Value::Array(items) => {
             out.push('[');
@@ -100,6 +99,189 @@ fn write_canonical(v: &Value, out: &mut String) {
     }
 }
 
+/// A number's canonical form, byte-equal to Python's
+/// `json.dumps` of the parsed value (FORMAT.md §1):
+///   * integers print exactly, at any width (arbitrary_precision
+///     keeps the token; "-0" is Python's int 0);
+///   * floats print as Python's repr — the same shortest round-trip
+///     digits Rust computes, re-rendered under Python's notation
+///     rules (fixed for decimal exponents in [-4, 16), scientific
+///     outside it, exponent always signed and at least two digits:
+///     1.5e-07, never serde/ryu's 1.5e-7).
+fn canonical_number(n: &serde_json::Number) -> String {
+    let raw = n.to_string();
+    if !raw.contains(['.', 'e', 'E']) {
+        return if raw == "-0" { "0".to_string() } else { raw };
+    }
+    match raw.parse::<f64>() {
+        Ok(v) if v.is_finite() => format_py_float(v),
+        _ => raw,
+    }
+}
+
+fn format_py_float(v: f64) -> String {
+    if v == 0.0 {
+        return if v.is_sign_negative() {
+            "-0.0".to_string()
+        } else {
+            "0.0".to_string()
+        };
+    }
+    // LowerExp prints the shortest round-trip mantissa ("d.ddd" or
+    // "d") and a bare exponent — the same digits Python's repr
+    // computes. Only the notation differs, so re-render the digits.
+    let sci = format!("{:e}", v.abs());
+    let (mant, exp) = sci.split_once('e').expect("LowerExp always has e");
+    let e: i32 = exp.parse().expect("LowerExp exponent is an integer");
+    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let nd = digits.len() as i32;
+    let mut out = String::new();
+    if v < 0.0 {
+        out.push('-');
+    }
+    if (-4..16).contains(&e) {
+        if e >= nd - 1 {
+            out.push_str(&digits);
+            out.push_str(&"0".repeat((e - nd + 1) as usize));
+            out.push_str(".0");
+        } else if e >= 0 {
+            let e = e as usize;
+            out.push_str(&digits[..e + 1]);
+            out.push('.');
+            out.push_str(&digits[e + 1..]);
+        } else {
+            out.push_str("0.");
+            out.push_str(&"0".repeat((-e - 1) as usize));
+            out.push_str(&digits);
+        }
+    } else {
+        out.push_str(&digits[..1]);
+        if digits.len() > 1 {
+            out.push('.');
+            out.push_str(&digits[1..]);
+        }
+        out.push('e');
+        out.push_str(if e < 0 { "-" } else { "+" });
+        out.push_str(&format!("{:02}", e.abs()));
+    }
+    out
+}
+
+/// Reject duplicate object keys at any depth, as
+/// `schema.parse_record` (and the TS parser) do. serde_json's
+/// `Value` parse keeps the last value silently, so the raw text is
+/// scanned first with a small tokenizer that tracks each open
+/// object's keys, compared after escape decoding.
+fn reject_duplicate_keys(text: &str) -> Result<(), String> {
+    struct Scan<'a> {
+        b: &'a [u8],
+        i: usize,
+    }
+    impl Scan<'_> {
+        fn ws(&mut self) {
+            while self.i < self.b.len()
+                && matches!(self.b[self.i], b' ' | b'\t' | b'\n' | b'\r')
+            {
+                self.i += 1;
+            }
+        }
+        fn string(&mut self) -> Result<String, String> {
+            let start = self.i;
+            self.i += 1; // opening quote
+            while self.i < self.b.len() {
+                match self.b[self.i] {
+                    b'\\' => self.i += 2,
+                    b'"' => {
+                        self.i += 1;
+                        let tok = std::str::from_utf8(&self.b[start..self.i])
+                            .map_err(|_| "invalid UTF-8 in string".to_string())?;
+                        return serde_json::from_str::<String>(tok)
+                            .map_err(|e| format!("invalid string: {e}"));
+                    }
+                    _ => self.i += 1,
+                }
+            }
+            Err("unterminated string".to_string())
+        }
+        fn value(&mut self, depth: usize) -> Result<(), String> {
+            if depth > 256 {
+                return Err("JSON nesting exceeds the supported depth".to_string());
+            }
+            self.ws();
+            match self.b.get(self.i) {
+                Some(b'{') => {
+                    self.i += 1;
+                    let mut keys = std::collections::HashSet::new();
+                    self.ws();
+                    if self.b.get(self.i) == Some(&b'}') {
+                        self.i += 1;
+                        return Ok(());
+                    }
+                    loop {
+                        self.ws();
+                        let key = self.string()?;
+                        if !keys.insert(key.clone()) {
+                            return Err(format!("duplicate JSON key '{key}'"));
+                        }
+                        self.ws();
+                        if self.b.get(self.i) != Some(&b':') {
+                            return Err("expected ':' in object".to_string());
+                        }
+                        self.i += 1;
+                        self.value(depth + 1)?;
+                        self.ws();
+                        match self.b.get(self.i) {
+                            Some(b',') => self.i += 1,
+                            Some(b'}') => {
+                                self.i += 1;
+                                return Ok(());
+                            }
+                            _ => return Err("expected ',' or '}' in object".to_string()),
+                        }
+                    }
+                }
+                Some(b'[') => {
+                    self.i += 1;
+                    self.ws();
+                    if self.b.get(self.i) == Some(&b']') {
+                        self.i += 1;
+                        return Ok(());
+                    }
+                    loop {
+                        self.value(depth + 1)?;
+                        self.ws();
+                        match self.b.get(self.i) {
+                            Some(b',') => self.i += 1,
+                            Some(b']') => {
+                                self.i += 1;
+                                return Ok(());
+                            }
+                            _ => return Err("expected ',' or ']' in array".to_string()),
+                        }
+                    }
+                }
+                Some(b'"') => {
+                    self.string()?;
+                    Ok(())
+                }
+                Some(_) => {
+                    while self.i < self.b.len()
+                        && !matches!(self.b[self.i],
+                                     b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r')
+                    {
+                        self.i += 1;
+                    }
+                    Ok(())
+                }
+                None => Err("unexpected end of input".to_string()),
+            }
+        }
+    }
+    let mut scan = Scan { b: text.as_bytes(), i: 0 };
+    scan.value(0)?;
+    Ok(())
+}
+
 fn event_hash(event_without_hash: &Value) -> String {
     let mut canonical = String::new();
     write_canonical(event_without_hash, &mut canonical);
@@ -123,6 +305,9 @@ fn read_lines(path: &str) -> Result<Vec<String>, Failure> {
 }
 
 fn parse_event(line: &str, position: usize) -> Result<Value, Failure> {
+    reject_duplicate_keys(line).map_err(|e| {
+        Failure::Schema(format!("line {position}: {e}"))
+    })?;
     let entry: Value = serde_json::from_str(line).map_err(|e| {
         Failure::Schema(format!("line {position}: invalid JSON: {e}"))
     })?;
@@ -231,5 +416,62 @@ fn main() -> ExitCode {
             eprintln!("schema error: {msg}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn num(raw: &str) -> String {
+        let v: Value = serde_json::from_str(raw).unwrap();
+        match &v {
+            Value::Number(n) => canonical_number(n),
+            _ => panic!("not a number"),
+        }
+    }
+
+    #[test]
+    fn floats_render_python_repr() {
+        // The shapes the 2026-12-29 scan found diverging (backlog 43).
+        assert_eq!(num("1.5e-7"), "1.5e-07");
+        assert_eq!(num("123456789.123456789"), "123456789.12345679");
+        assert_eq!(num("2.0"), "2.0");
+        assert_eq!(num("-0.0"), "-0.0");
+        assert_eq!(num("0.1"), "0.1");
+        assert_eq!(num("1e16"), "1e+16");
+        assert_eq!(num("100.0"), "100.0");
+        assert_eq!(num("5e-324"), "5e-324");
+        assert_eq!(num("1.7976931348623157e308"),
+                   "1.7976931348623157e+308");
+    }
+
+    #[test]
+    fn integers_render_exactly_at_any_width() {
+        assert_eq!(num("9007199254740993"), "9007199254740993");
+        assert_eq!(num("9223372036854775807"), "9223372036854775807");
+        assert_eq!(num("9223372036854775808"), "9223372036854775808");
+        assert_eq!(num("-9223372036854775808"), "-9223372036854775808");
+        assert_eq!(num("1000000000000000000000000000000"),
+                   "1000000000000000000000000000000");
+        assert_eq!(num("-0"), "0");
+        assert_eq!(num("42"), "42");
+    }
+
+    #[test]
+    fn del_is_escaped_in_values_and_keys() {
+        let v: Value = serde_json::from_str("{\"a\\u007fb\": \"x\\u007fy\"}").unwrap();
+        let mut out = String::new();
+        write_canonical(&v, &mut out);
+        assert_eq!(out, "{\"a\\u007fb\":\"x\\u007fy\"}");
+    }
+
+    #[test]
+    fn duplicate_keys_are_refused_at_any_depth() {
+        assert!(reject_duplicate_keys("{\"x\": 1, \"x\": 2}").is_err());
+        assert!(reject_duplicate_keys("{\"x\": {\"y\": 1, \"\\u0079\": 2}}").is_err());
+        assert!(reject_duplicate_keys("{\"x\": [{\"z\": 1, \"z\": 2}]}").is_err());
+        assert!(reject_duplicate_keys("{\"x\": 1, \"y\": 2}").is_ok());
+        assert!(reject_duplicate_keys("{\"x\": \"a,b}c\", \"y\": 2}").is_ok());
     }
 }

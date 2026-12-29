@@ -16,7 +16,8 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from agenttrace import anchor, ingest, store  # noqa: E402
-from dashboard.server import anchor_status, build_state, make_server  # noqa: E402
+from dashboard.server import (  # noqa: E402
+    anchor_status, build_state, chain_status, make_server)
 
 TEST_KEY = "dashboard-test-signing-key-0123456789"
 
@@ -138,7 +139,9 @@ def test_chain_status_broken_at_exact_seq(tmp_path):
 def test_empty_and_missing_store(tmp_path):
     state = build_state(tmp_path / "does-not-exist.jsonl")
     assert state["events"] == 0
-    assert state["chain"]["status"] == "empty"
+    # Backlog 47: a missing store is a configuration error with its
+    # own status, never the healthy "empty" of a present blank file.
+    assert state["chain"]["status"] == "missing"
     assert all(f["status"] == "idle" and f["events"] == 0 for f in state["fleet"])
     assert state["pending_approvals"] == []
 
@@ -284,3 +287,16 @@ def test_server_reads_store_only():
     for forbidden in ("import ingest", "ingest_canary", "ingest_gate",
                       "subprocess", "samples/", "producer artifacts are"):
         assert forbidden not in source, f"server.py must not reference {forbidden!r}"
+
+
+def test_chain_status_distinguishes_missing_from_empty(tmp_path):
+    """Regression (backlog 47): a nonexistent store path read as
+    {"status": "empty", "store is empty"} — a wrong-path
+    configuration looked like a healthy empty record."""
+    missing = chain_status(tmp_path / "does-not-exist.jsonl")
+    assert missing["status"] == "missing"
+    assert "not found" in missing["detail"]
+    empty_path = tmp_path / "empty.jsonl"
+    empty_path.write_text("", encoding="utf-8")
+    empty = chain_status(empty_path)
+    assert empty["status"] == "empty"

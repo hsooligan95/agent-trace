@@ -159,14 +159,24 @@ def _extras(events: list[dict]) -> dict:
     cost: Counter = Counter()
     tokens: Counter = Counter()
     redactions = 0
+    negative_cost = 0
     marker = _re.compile(r"\[REDACTED:[A-Z-]+\]")
 
     def walk(obj, source):
+        nonlocal negative_cost
         if isinstance(obj, dict):
             for k, v in obj.items():
                 if isinstance(v, (int, float)) and not isinstance(v, bool):
                     if k in _COST_KEYS:
-                        cost[source] += float(v)
+                        # The sealed cost contract refuses a negative
+                        # amount outright (FORMAT.md §10: one negative
+                        # line would quietly shrink a total). The loose
+                        # inventory follows the same rule: a negative
+                        # line is surfaced, never totaled.
+                        if v < 0:
+                            negative_cost += 1
+                        else:
+                            cost[source] += float(v)
                     elif k in _TOKEN_KEYS:
                         tokens[source] += int(v)
                 else:
@@ -180,7 +190,7 @@ def _extras(events: list[dict]) -> dict:
         walk(payload, e.get("source", "?"))
         redactions += len(marker.findall(_json.dumps(payload)))
     return {"cost_by_source": dict(cost), "tokens_by_source": dict(tokens),
-            "redactions": redactions}
+            "redactions": redactions, "negative_cost_lines": negative_cost}
 
 
 def _inventory(events: list[dict]) -> dict:
@@ -347,6 +357,13 @@ def render_markdown(report: dict) -> str:
         lines.append("- Recorded cost: none — no producer emitted cost "
                      "fields into this record, so the pack makes no "
                      "cost claim.")
+    if ex["negative_cost_lines"]:
+        lines.append(f"- Negative cost: {ex['negative_cost_lines']} "
+                     "line(s) carry a negative amount and are NOT "
+                     "totaled — the cost contract refuses negative "
+                     "amounts (FORMAT.md §10), and this inventory "
+                     "follows the same rule rather than letting one "
+                     "shrink the total.")
     if ex["tokens_by_source"]:
         lines.append("- Recorded tokens: "
                      + ", ".join(f"{s} {v:,}" for s, v in
@@ -428,6 +445,21 @@ def _json_blob(obj) -> str:
 
 _JS_VERIFIER = r"""
 var AT_FLOAT = typeof Symbol === "function" ? Symbol("at-float") : "__at_float__";
+var AT_INT = typeof Symbol === "function" ? Symbol("at-int") : "__at_int__";
+function cmpCodePoints(a, b) {
+  // FORMAT.md §1 sorts object keys by code point (Python's sort_keys
+  // on str). The default JS sort compares UTF-16 code units, which
+  // orders astral-plane keys (surrogate pairs, first unit in
+  // 0xD800-0xDBFF) BEFORE BMP keys U+E000-U+FFFF — the wrong order,
+  // and a false NOT VERIFIED on records mixing the two.
+  var ia = Array.from(a), ib = Array.from(b);
+  var n = Math.min(ia.length, ib.length);
+  for (var j = 0; j < n; j++) {
+    var ca = ia[j].codePointAt(0), cb = ib[j].codePointAt(0);
+    if (ca !== cb) return ca < cb ? -1 : 1;
+  }
+  return ia.length - ib.length;
+}
 function pyNum(v) {
   // Python repr of a number, as in store.canonical's json.dumps.
   // Ported from the demo-1 page formatter (proven 40/40 on real data).
@@ -487,10 +519,16 @@ function parsePy(text) {
     ws();
     var c = text[i];
     if (c === "{") {
-      i++; var o = {}; ws();
+      i++; var o = Object.create(null); ws();
       if (text[i] === "}") { i++; return o; }
       while (true) {
         ws(); var k = parseStr(); ws(); i++;
+        // Both reference parsers refuse a duplicated key outright
+        // (schema.parse_record's SchemaError, the TS input error);
+        // last-wins here would let a crafted pack display VERIFIED
+        // for a record text no conforming verifier will surface.
+        if (Object.prototype.hasOwnProperty.call(o, k))
+          throw new Error("duplicate JSON key '" + k + "'");
         o[k] = parseVal(); ws();
         if (text[i] === ",") { i++; continue; }
         i++; return o;
@@ -512,23 +550,36 @@ function parsePy(text) {
     numRe.lastIndex = i;
     var tok = numRe.exec(text)[0];
     i += tok.length;
-    var v = Number(tok);
-    if (/[.eE]/.test(tok)) { var w = {}; w[AT_FLOAT] = v; return w; }
-    return v;
+    if (/[.eE]/.test(tok)) { var w = {}; w[AT_FLOAT] = Number(tok); return w; }
+    // Integers stay exact. Number() rounds past the IEEE-754 safe
+    // range (2^53) before canonicalisation — a 64-bit ID or a
+    // nanosecond epoch int made the browser verdict NOT VERIFIED on
+    // a record every other verifier accepts (FORMAT.md §1). Carry
+    // the exact decimal text in a tagged wrapper canon() prints
+    // verbatim; safe-range integers stay plain numbers.
+    var bi = null;
+    try { bi = BigInt(tok); } catch (e) { bi = null; }
+    if (bi === null) return Number(tok);
+    if (bi >= -9007199254740991n && bi <= 9007199254740991n) return Number(bi);
+    var iw = {}; iw[AT_INT] = bi.toString(); return iw;
   }
   return parseVal();
 }
 function canon(o) {
-  if (o !== null && typeof o === "object" && o[AT_FLOAT] !== undefined)
-    return pyFloat(o[AT_FLOAT]);
+  if (o !== null && typeof o === "object") {
+    if (o[AT_FLOAT] !== undefined) return pyFloat(o[AT_FLOAT]);
+    if (o[AT_INT] !== undefined) return o[AT_INT];
+  }
   if (o === null || typeof o !== "object")
     return typeof o === "number" ? pyNum(o) : JSON.stringify(o);
   if (Array.isArray(o)) return "[" + o.map(canon).join(",") + "]";
-  var ks = Object.keys(o).sort();
+  var ks = Object.keys(o).sort(cmpCodePoints);
   return "{" + ks.map(function (k) { return JSON.stringify(k) + ":" + canon(o[k]); }).join(",") + "}";
 }
 function canonBytes(o) {
-  var s = canon(o).replace(/[\u0080-\uffff]/g, function (c) {
+  // Python's ensure_ascii escapes U+007F as well; leaving DEL raw
+  // broke the hash of any string or key carrying it.
+  var s = canon(o).replace(/[\u007f-\uffff]/g, function (c) {
     return "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0");
   });
   return new TextEncoder().encode(s);

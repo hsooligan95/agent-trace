@@ -153,3 +153,24 @@ def test_export_attestation_unsigned_and_signed(tmp_path, ed_key):
     with pytest.raises(ValueError, match="exported unsigned"):
         intoto.export_attestation(path, dsse=True,
                                   key_path=tmp_path / "absent.pem")
+
+
+def test_statement_head_matches_verified_prefix_on_broken_chain(tmp_path):
+    """Regression (backlog 44): on a broken chain the predicate
+    paired event_count (the E08 verified prefix) with the head of
+    the FULL file — two different prefixes in one statement. The
+    predicate head is now the verified prefix's head; the subject
+    digest still names the record as it stands."""
+    path = _store(tmp_path, 3)
+    events = store.load_events(path)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    row = json.loads(lines[1])
+    row["payload"]["i"] = 999  # alter history, keep the stored hash
+    lines[1] = json.dumps(row)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    statement = intoto.build_statement(path)
+    predicate = statement["predicate"]
+    assert predicate["chain_ok"] is False
+    assert predicate["event_count"] == 1
+    assert predicate["head"] == events[0]["hash"]
+    assert statement["subject"][0]["digest"]["sha256"] == events[-1]["hash"]

@@ -22,7 +22,7 @@ node --check implementations/ts-verifier/self-test.ts
 The vector runner resolves `conformance/` relative to itself. An optional first
 argument selects another kit directory. It checks the manifest's source-file
 digests, dispatches every named check, prints expected/actual verdicts and
-PASS/FAIL per vector, and exits 0 only when every vector passes (24/24 today). Every expected field is
+PASS/FAIL per vector, and exits 0 only when every vector passes (40/40 today). Every expected field is
 compared; negative `detail_contains` and `broken_seq` are mandatory comparisons,
 not merely “any rejection”. Unexpected errors cannot satisfy a negative vector.
 The expected `produced_by` descriptions are informational fixture metadata.

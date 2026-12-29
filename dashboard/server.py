@@ -89,7 +89,13 @@ def load_store_events(path: Path) -> list[dict]:
 
 
 def chain_status(path: Path) -> dict:
-    if not path.exists() or not path.read_text(encoding="utf-8").strip():
+    if not path.exists():
+        # A wrong path is a configuration error, not a healthy empty
+        # record: the two must never read the same on a
+        # verify-adjacent surface.
+        return {"status": "missing", "count": 0, "broken_seq": None,
+                "detail": "store not found"}
+    if not path.read_text(encoding="utf-8").strip():
         return {"status": "empty", "count": 0, "broken_seq": None, "detail": "store is empty"}
     try:
         result = store_mod.verify(path)

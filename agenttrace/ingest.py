@@ -23,7 +23,7 @@ from pathlib import Path
 
 from . import decisions, store as store_mod
 from .redact import redact_events
-from .schema import new_event, parse_record, validate_event
+from .schema import STORE_FIELDS, new_event, parse_record, validate_event
 
 
 def _read_json(path: str | Path):
@@ -287,11 +287,21 @@ def ingest_drop(path: str | Path, trace_id: str | None = None,
             raise ValueError(f"drop line is not a JSON object: {obj!r}")
         resolved_trace = obj.get("trace_id") or trace_id or "trace-drop"
         if _CORE_KEYS <= set(obj):
-            event = dict(obj)
+            # A line that is already a STORED event (it carries the
+            # store-assigned seq / prev_hash / hash) keeps its content
+            # but not those fields: they belong to the old store, and
+            # append_events assigns fresh ones. Same strip
+            # erasure.append_subject_event performs.
+            event = {k: v for k, v in obj.items() if k not in STORE_FIELDS}
         else:
             payload = dict(obj.get("payload") or {})
             for key, value in obj.items():
-                if key not in _CORE_KEYS and key not in payload:
+                # Store-assigned fields of a stored-event line are
+                # never payload: folding a stale hash in would let a
+                # reader mistake payload.hash for the new event's
+                # own identity.
+                if key not in _CORE_KEYS and key not in STORE_FIELDS \
+                        and key not in payload:
                     payload[key] = value
             event = new_event(
                 trace_id=resolved_trace,

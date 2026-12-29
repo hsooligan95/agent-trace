@@ -201,13 +201,19 @@ store now holds 122 events; chain ok=True
 ## verify — check the chain (and the signed head)
 
 ```bash
-agenttrace verify [--store PATH] [--anchors PATH]
+agenttrace verify [--store PATH] [--anchors PATH] [--witness PATH]
 ```
 
 Recomputes every hash in the store. With `--anchors` (or a saved
 anchor path), it also checks the signed head against the anchor log —
 strict mode. Note: after `agenttrace setup`, a bare `agenttrace
 verify` picks up the saved anchor path automatically.
+
+With anchors checked, `verify` also cross-checks the witness log:
+the one named by `--witness`, or — without the flag — the witness
+log found beside the anchors by the usual convention, when one
+exists. A failing witness check prints `Witness FAILED` and exits 1;
+an explicit `--witness` path that does not exist exits 2.
 
 Success output:
 
@@ -812,7 +818,7 @@ agenttrace conformance --interop [--kit DIR]
 ```
 
 Runs the conformance kit in `conformance/` (the format spec is
-`docs/FORMAT.md`): 24 vectors whose golden expectations derive from
+`docs/FORMAT.md`): 40 vectors whose golden expectations derive from
 a real 314-event record — event hashes, the head hash, a Merkle
 inclusion proof checked against the anchor's signed root, an
 Ed25519 anchor vector (public key only) — plus five negative

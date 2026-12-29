@@ -23,6 +23,7 @@ from . import costing as costing_mod
 from . import merkle as merkle_mod
 from . import store as store_mod
 from . import witness as witness_mod
+from .schema import SchemaError, parse_record
 
 
 @dataclass
@@ -57,6 +58,28 @@ def _run_vector(kit: Path, vector: dict) -> VectorResult:
     check = vector.get("check")
     expect = vector.get("expect", {})
     try:
+        if check == "duplicate_key_refusal":
+            # The record text itself is unparseable by any conforming
+            # reader: the pinned behaviour is a parse refusal naming
+            # the duplicate, never a last-wins surface of the record.
+            lines = [l for l in (kit / vector["store"]).read_text(
+                encoding="utf-8").splitlines() if l.strip()]
+            refusal = None
+            for line in lines:
+                try:
+                    parse_record(line)
+                except SchemaError as exc:
+                    refusal = str(exc)
+                    break
+            if not expect.get("refused"):
+                return VectorResult(vid, False,
+                                    "vector does not pin a refusal")
+            if refusal is None:
+                return VectorResult(vid, False,
+                                    "record parsed without refusal")
+            bad = _expect_detail(refusal, expect)
+            return VectorResult(vid, not bad,
+                                bad or f"refused as pinned: {refusal}")
         if check == "event_hash":
             events = store_mod.load_events(kit / vector["store"])
             entry = events[vector["seq"] - 1]

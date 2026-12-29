@@ -44,15 +44,22 @@ def build_statement(store, anchors=None) -> dict:
     exactly what store.verify() returns for the file as it stands,
     and the subject digest is the last event's hash (the genesis
     value for an empty store) — the record named as-is, verified
-    or not. `anchors` is the optional anchor log path; the newest
-    anchor entry (and its Merkle root, when it carries one) is
-    reported, never judged — anchor verification stays with
+    or not. The predicate's `head` is the head of the SAME prefix
+    `event_count` counts: on a broken chain that is the last
+    verified event's hash (the genesis value when none verified),
+    never a later event the verifier did not reach — the two
+    fields must describe one prefix, not two. `anchors` is the
+    optional anchor log path; the newest anchor entry (and its
+    Merkle root, when it carries one) is reported, never judged —
+    anchor verification stays with
     anchor.verify_against_anchors / the evidence pack.
     """
     store = Path(store)
     result = store_mod.verify(store)
     events = store_mod.load_events(store)
     head = events[-1]["hash"] if events else store_mod.GENESIS
+    verified_head = (events[result.count - 1]["hash"] if result.count
+                     else store_mod.GENESIS)
     latest_anchor = None
     merkle_root = None
     if anchors is not None:
@@ -75,7 +82,7 @@ def build_statement(store, anchors=None) -> dict:
         "predicate": {
             "chain_ok": result.ok,
             "event_count": result.count,
-            "head": head,
+            "head": verified_head,
             "latest_anchor": latest_anchor,
             "merkle_root": merkle_root,
             "verified_at": datetime.now(timezone.utc).isoformat(),

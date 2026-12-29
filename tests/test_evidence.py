@@ -317,3 +317,112 @@ def test_html_pack_browser_verifier_count_matches_e08(tmp_path, monkeypatch):
     assert "BROWSER VERDICT: NOT VERIFIED" in run.stdout
     assert "hash mismatch at seq 10" in run.stdout
     assert "9 events verified before it" in run.stdout
+
+
+# Harness variant that reports whatever the verdict element ends up
+# holding — including the could-not-run refusal text — rather than
+# polling only for a BROWSER VERDICT line.
+_NODE_HARNESS_ANY = _NODE_HARNESS.replace(
+    'if (v && v.indexOf("BROWSER VERDICT") === 0) { console.log(v); process.exit(0); }',
+    'if (v) { console.log(v); process.exit(0); }')
+
+
+def _pack_for_payloads(tmp_path, monkeypatch, payloads):
+    monkeypatch.setenv("AGENTTRACE_SIGNING_KEY", KEY)
+    s = tmp_path / "store.jsonl"
+    a = tmp_path / "anchors.jsonl"
+    evs = [new_event(trace_id="trace-ev", ts=f"2026-11-21T00:00:0{i}Z",
+                     source="agent-canary", agent="agent-canary",
+                     type="probe", payload=p)
+           for i, p in enumerate(payloads)]
+    store.append_events(s, evs)
+    anchor.anchor_store(s, a, KEY, environment="test")
+    out = tmp_path / "pack.html"
+    rc = main(["evidence", "--store", str(s), "--anchors", str(a),
+               "--format", "html", "--out", str(out)])
+    assert rc == 0
+    return out
+
+
+def _browser_verdict(tmp_path, out, harness_text=_NODE_HARNESS):
+    harness = tmp_path / "run_pack_verifier_any.js"
+    harness.write_text(harness_text)
+    run = subprocess.run([node, str(harness), str(out)],
+                         capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stdout + run.stderr
+    return run.stdout
+
+
+@needs_node
+def test_html_pack_browser_verifier_handles_big_integers(
+        tmp_path, monkeypatch):
+    """Regression (backlog 38): integers beyond the IEEE-754 safe
+    range (2^53) were rounded by the pack JS verifier's Number()
+    parse before canonicalisation, so a valid record carrying a
+    64-bit ID or a nanosecond epoch verified everywhere except in
+    the assessor's browser. parsePy now carries such integers as
+    exact decimal text."""
+    out = _pack_for_payloads(tmp_path, monkeypatch, [
+        {"v": 2**53 + 1}, {"v": 2**63 - 1}, {"v": 2**63},
+        {"v": -(2**63)}, {"v": 10**30}])
+    verdict = _browser_verdict(tmp_path, out)
+    assert "BROWSER VERDICT: VERIFIED" in verdict
+    assert "NOT VERIFIED" not in verdict
+
+
+@needs_node
+def test_html_pack_browser_verifier_key_order_and_del(
+        tmp_path, monkeypatch):
+    """Regression (backlog 40/41): the pack JS sorted object keys in
+    UTF-16 code-unit order instead of FORMAT.md §1 code-point order
+    (astral keys sorted before U+E000-U+FFFF keys), and its
+    canonical bytes left U+007F unescaped where Python's
+    ensure_ascii escapes it. Both falsely failed valid records."""
+    out = _pack_for_payloads(tmp_path, monkeypatch, [
+        {"\uffff": 1, "\U00010000": 2},
+        {"\ue000": 1, "\U0001F600": 2},
+        {"v": "a\x7fb"}, {"a\x7fb": 1}])
+    verdict = _browser_verdict(tmp_path, out)
+    assert "BROWSER VERDICT: VERIFIED" in verdict
+    assert "NOT VERIFIED" not in verdict
+
+
+@needs_node
+def test_html_pack_browser_verifier_refuses_duplicate_keys(
+        tmp_path, monkeypatch):
+    """Regression (backlog 39): a pack whose embedded record text
+    carries a duplicated key displayed VERIFIED (last value wins,
+    silently) while both reference parsers refuse the record
+    outright. The browser verifier must refuse it too."""
+    out = _pack_for_payloads(tmp_path, monkeypatch, [{"x": 2}])
+    import re
+    html = out.read_text()
+    m = re.search(r'id="at-events">([\s\S]*?)</script>', html)
+    blob = m.group(1)
+    assert '"x": 2' in blob
+    blob = blob.replace('"x": 2', '"x": 1, "x": 2', 1)
+    out.write_text(html[:m.start(1)] + blob + html[m.end(1):])
+    verdict = _browser_verdict(tmp_path, out, _NODE_HARNESS_ANY)
+    assert "duplicate JSON key" in verdict
+    assert "VERIFIED" not in verdict
+
+
+def test_pack_negative_cost_line_is_surfaced_not_totaled(tmp_path):
+    """Regression (backlog 46): the pack's loose cost inventory
+    totaled a negative cost line ($-5.00) that the sealed cost
+    contract refuses outright (FORMAT.md §10). The inventory now
+    surfaces negative lines instead of letting one shrink a total."""
+    s = tmp_path / "store.jsonl"
+    evs = _events()
+    evs.append(new_event(trace_id="trace-ev", ts="2026-11-21T00:03:00Z",
+                         source="agent-canary", agent="agent-canary",
+                         type="llm_call", payload={"cost_usd": 3.0}))
+    evs.append(new_event(trace_id="trace-ev", ts="2026-11-21T00:04:00Z",
+                         source="agent-canary", agent="agent-canary",
+                         type="llm_call", payload={"cost_usd": -5}))
+    store.append_events(s, evs)
+    pack = evidence.render_markdown(evidence.gather(s))
+    assert "Recorded cost: $3.00 total" in pack
+    assert "$-5.00" not in pack and "$-2.00" not in pack
+    assert "Negative cost: 1 line(s)" in pack
+    assert "NOT totaled" in pack

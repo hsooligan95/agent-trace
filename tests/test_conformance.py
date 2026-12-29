@@ -53,7 +53,9 @@ def test_negative_vectors_fail_as_pinned(kit_result):
 def test_cli_conformance_exit_zero(capsys):
     assert cli_main(["conformance", "--kit", str(KIT)]) == 0
     out = capsys.readouterr().out
-    assert "24/24 vectors pass" in out
+    total = len(json.loads((KIT / "vectors.json").read_text(
+        encoding="utf-8"))["vectors"])
+    assert f"{total}/{total} vectors pass" in out
 
 
 def test_checker_catches_unseen_tamper(tmp_path):

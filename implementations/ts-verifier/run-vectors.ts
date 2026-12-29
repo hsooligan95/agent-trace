@@ -33,6 +33,13 @@ for (const vector of manifest.vectors) {
       case 'anchored_verify': actual = verifyAgainstAnchors(readJsonl(resolve(kit, vector.store)),
         readJsonl(resolve(kit, vector.anchors)), undefined, vector.require_key); break;
       case 'cost_totals': actual = costTotals(readJsonl(resolve(kit, vector.store))); break;
+      case 'duplicate_key_refusal': {
+        try {
+          rows(vector.store);
+          actual = { refused: false, detail: 'record parsed without refusal' };
+        } catch (e) { actual = { refused: true, detail: (e as Error).message }; }
+        break;
+      }
       case 'ed25519_anchor_signature': {
         const log = rows(vector.anchors);
         const anchor = log[vector.anchor_index - 1];

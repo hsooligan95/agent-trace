@@ -360,6 +360,167 @@
         "detail_contains": "seq 2"
       },
       "produced_by": "an intact chain holding a cost_record of -4.00, which the producer refuses to write; the reader must refuse to total it"
+    },
+    {
+      "id": "adv-bigint-2pow53-plus1",
+      "check": "chain_verify",
+      "store": "adversarial/adv-bigint-2pow53-plus1.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-bigint-2pow53-plus1-hash",
+      "check": "event_hash",
+      "store": "adversarial/adv-bigint-2pow53-plus1.jsonl",
+      "seq": 2,
+      "expect": {
+        "hash": "94bdf6e8479451f5a0230b0af88b473221b0ea6120eb4235cef5eec18acdb369"
+      },
+      "produced_by": "agenttrace.store.event_hash over the stored event minus its 'hash' field"
+    },
+    {
+      "id": "adv-bigint-2pow63-minus1",
+      "check": "chain_verify",
+      "store": "adversarial/adv-bigint-2pow63-minus1.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-bigint-2pow63",
+      "check": "chain_verify",
+      "store": "adversarial/adv-bigint-2pow63.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-bigint-neg-2pow63",
+      "check": "chain_verify",
+      "store": "adversarial/adv-bigint-neg-2pow63.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-bigint-1e30",
+      "check": "chain_verify",
+      "store": "adversarial/adv-bigint-1e30.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-float-exponent-pad",
+      "check": "chain_verify",
+      "store": "adversarial/adv-float-exponent-pad.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-float-long-decimal",
+      "check": "chain_verify",
+      "store": "adversarial/adv-float-long-decimal.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-float-long-decimal-hash",
+      "check": "event_hash",
+      "store": "adversarial/adv-float-long-decimal.jsonl",
+      "seq": 2,
+      "expect": {
+        "hash": "400f7d8ef828a9c6201397e079f58a28248b5066f652f23a8eef0d84289e0ab2"
+      },
+      "produced_by": "agenttrace.store.event_hash over the stored event minus its 'hash' field"
+    },
+    {
+      "id": "adv-del-in-value",
+      "check": "chain_verify",
+      "store": "adversarial/adv-del-in-value.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-del-in-key",
+      "check": "chain_verify",
+      "store": "adversarial/adv-del-in-key.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-keysort-bmp-astral",
+      "check": "chain_verify",
+      "store": "adversarial/adv-keysort-bmp-astral.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-keysort-bmp-astral-hash",
+      "check": "event_hash",
+      "store": "adversarial/adv-keysort-bmp-astral.jsonl",
+      "seq": 2,
+      "expect": {
+        "hash": "ea2e0029f3d1ad459da30dfcd582e1f2ee6a593efb930fb319b8e036aa33c24a"
+      },
+      "produced_by": "agenttrace.store.event_hash over the stored event minus its 'hash' field"
+    },
+    {
+      "id": "adv-keysort-private-astral",
+      "check": "chain_verify",
+      "store": "adversarial/adv-keysort-private-astral.jsonl",
+      "expect": {
+        "ok": true,
+        "count": 3
+      },
+      "produced_by": "agenttrace.store writer + verify; the shape rides in event 2's payload"
+    },
+    {
+      "id": "adv-bigint-tampered",
+      "check": "chain_verify",
+      "store": "adversarial/adv-bigint-tampered.jsonl",
+      "expect": {
+        "ok": false,
+        "count": 1,
+        "broken_seq": 2
+      },
+      "produced_by": "the adv-bigint-2pow53-plus1 store with event 2's payload altered after sealing"
+    },
+    {
+      "id": "adv-duplicate-key",
+      "check": "duplicate_key_refusal",
+      "store": "adversarial/adv-duplicate-key.jsonl",
+      "expect": {
+        "refused": true,
+        "detail_contains": "duplicate JSON key"
+      },
+      "produced_by": "a sealed line whose payload text was edited to carry the key 'x' twice; every conforming parser must refuse the record, not pick a value"
     }
   ]
 }

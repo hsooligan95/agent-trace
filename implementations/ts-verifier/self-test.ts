@@ -199,6 +199,12 @@ test('JSONL blanks, lazy parsing and CLI exits 0/1/2', () => {
     assert.equal(run([store, '--anchors', anchors]).status, 2);
     const key = join(temp, 'synthetic-key'); writeFileSync(key, secret);
     assert.equal(run([store, '--anchors', anchors, '--key-file', key]).status, 0);
+    // The key file exactly as `agenttrace setup` writes it — key +
+    // trailing newline — must verify too (Python's key_from_env
+    // strips; an untrimmed read derived a different key id and
+    // falsely reported a signer mismatch).
+    writeFileSync(key, secret + '\n');
+    assert.equal(run([store, '--anchors', anchors, '--key-file', key]).status, 0);
     writeFileSync(store, JSON.stringify({ ...first, payload: {} }) + '\n{invalid');
     assert.equal(run([store]).status, 1);
     writeFileSync(store, JSON.stringify({ ...first, schema_version: '2' }));

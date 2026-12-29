@@ -418,7 +418,11 @@ function main(args: string[]): void {
     }
     if (options['--witness'] && !options['--anchors']) throw new Error('--witness requires --anchors');
     if (options['--key-id'] && !options['--anchors']) throw new Error('--key-id requires --anchors');
-    const key = options['--key-file'] ? readFileSync(options['--key-file'], 'utf8') : undefined;
+    // Trim, as Python's anchor.key_from_env does: `agenttrace setup`
+    // writes the key file as 64 hex chars + "\n", and the untrimmed
+    // newline otherwise derives a different key id and falsely
+    // reports a signer mismatch on a genuine log.
+    const key = options['--key-file'] ? readFileSync(options['--key-file'], 'utf8').trim() : undefined;
     let verdict = options['--anchors']
       ? verifyAgainstAnchors(readJsonl(store), readJsonl(options['--anchors']), key, options['--key-id'])
       : verifyChain(readJsonl(store));

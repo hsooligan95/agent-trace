@@ -85,3 +85,37 @@ def test_rust_verifier_agrees_with_python(tmp_path):
                             capture_output=True, text=True)
     assert counts.returncode == 0
     assert f"total: {py.count}" in counts.stdout
+
+
+@needs_cargo
+def test_rust_verifier_agrees_on_scan_adversarial_shapes(tmp_path):
+    """Regression (backlog 43): the Rust canonical form diverged
+    from Python on four shapes — exponent padding (1.5e-7),
+    shortest-repr floats (123456789.123456789), integers past u64
+    (10**30), and U+007F escaping in values and keys — reporting
+    false BROKEN at the carrying event. Each store below is sealed
+    by the Python writer; both verifiers must accept it."""
+    build = subprocess.run(
+        [cargo, "build", "--release", "--manifest-path", str(CRATE / "Cargo.toml")],
+        capture_output=True, text=True, timeout=600)
+    assert build.returncode == 0, build.stderr
+    binary = CRATE / "target" / "release" / "agenttrace-verify"
+
+    from agenttrace.schema import new_event
+    shapes = [
+        {"v": 1.5e-7}, {"v": 123456789.123456789}, {"v": 10**30},
+        {"v": "a\x7fb"}, {"a\x7fb": 1},
+        {"v": 2**53 + 1}, {"v": 2**63}, {"v": -(2**63)},
+    ]
+    for i, payload in enumerate(shapes):
+        path = tmp_path / f"shape-{i}.jsonl"
+        events = [new_event(trace_id="trace-rust", ts="2026-12-29T00:00:00Z",
+                            source="s", agent="a", type="probe",
+                            payload={"i": j}) for j in range(3)]
+        events[1]["payload"] = payload
+        store.append_events(path, events)
+        assert store.verify(path).ok
+        rs = subprocess.run([str(binary), "verify", str(path)],
+                            capture_output=True, text=True)
+        assert rs.returncode == 0, (payload, rs.stdout, rs.stderr)
+        assert "Chain OK" in rs.stdout

@@ -618,6 +618,7 @@ function updateChainPill(c, a){
   if (c.status === "ok"){ pill.className = "pill ok"; pill.innerHTML = "CHAIN <b>VERIFIED</b> — " + c.count + " EVENTS"; }
   else if (c.status === "broken"){ pill.className = "pill broken"; pill.textContent = "CHAIN BROKEN @ SEQ " + c.broken_seq; }
   else if (c.status === "empty"){ pill.className = "pill"; pill.textContent = "CHAIN — EMPTY STORE"; }
+  else if (c.status === "missing"){ pill.className = "pill broken"; pill.textContent = "CHAIN — STORE NOT FOUND"; }
   else { pill.className = "pill"; pill.textContent = "CHAIN " + c.status.toUpperCase(); }
   const ap = $("anchorpill");
   if (a === undefined){ /* other views carry no anchor data: leave the pill */ }

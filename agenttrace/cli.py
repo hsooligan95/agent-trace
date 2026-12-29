@@ -278,6 +278,25 @@ def _cmd_verify_impl(args) -> int:
         if block:
             from . import signer_isolation as si_mod
             print(si_mod.summary_line(block))
+        # Witness cross-check: an explicit --witness wins; otherwise
+        # the log found beside the anchors by convention is checked
+        # when one exists. A witness log that fails is an integrity
+        # failure (exit 1), like a failed anchor check.
+        explicit_witness = getattr(args, "witness", None)
+        if explicit_witness and not Path(explicit_witness).exists():
+            print(f"witness log not found: {explicit_witness}",
+                  file=sys.stderr)
+            return 2
+        witness_path = explicit_witness or _witness_default(args.anchors)
+        if witness_path:
+            from . import witness as witness_mod
+            w_ok, w_detail = witness_mod.verify_witness(
+                args.anchors, witness_path, key,
+                require_key=args.require_key)
+            if not w_ok:
+                print(f"Witness FAILED — {w_detail}")
+                return 1
+            print(f"Witness OK — {w_detail}")
         return comp_code
     if anchored.state == "signer_mismatch":
         # Its own first word: the files are intact, the signer is wrong.
@@ -1267,6 +1286,10 @@ def main(argv: list[str] | None = None) -> int:
                         "against (strict mode; Ed25519 anchors need no "
                         "secret, HMAC anchors use the saved/env signing "
                         "key). Add --require-key to also check who signed")
+    p.add_argument("--witness",
+                   help="witness log to cross-check against the anchor "
+                        "log (default: the witness log found beside the "
+                        "anchors, when one exists)")
     _add_require_key(p)
     p.set_defaults(func=cmd_verify)
 

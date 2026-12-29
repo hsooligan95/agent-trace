@@ -186,3 +186,49 @@ def test_wrapper_propagates_child_exit_code(tmp_path):
         cwd=Path(__file__).resolve().parent.parent)
     assert proc.returncode == 3
     assert store.verify(target).ok
+
+
+def test_drop_ingest_of_stored_event_line_strips_store_fields(tmp_path):
+    """Regression (backlog 45): feeding a stored event line back
+    through the drop ingestor folded the old store's seq /
+    prev_hash / hash into the new event's payload (generic branch)
+    or carried them as the new event's own fields (full-event
+    branch) — a stale hash a reader could mistake for the new
+    event's identity. Both branches now strip store fields, the
+    same strip erasure.append_subject_event performs."""
+    from agenttrace import store as store_mod
+    from agenttrace.schema import new_event
+
+    src = tmp_path / "src.jsonl"
+    store_mod.append_events(src, [new_event(
+        trace_id="trace-drop", ts="2026-12-29T00:00:00Z", source="s",
+        agent="a", type="probe", payload={"secret": "payload"})])
+    stored_line = src.read_text(encoding="utf-8").splitlines()[0]
+    stored = json.loads(stored_line)
+    assert {"seq", "prev_hash", "hash"} <= set(stored)
+
+    # Generic branch: the stored line minus a core key (instance).
+    generic = dict(stored)
+    generic.pop("instance", None)
+    drop = tmp_path / "drop.jsonl"
+    drop.write_text(json.dumps(generic) + "\n", encoding="utf-8")
+    events = ingest.ingest_drop(drop)
+    assert len(events) == 1
+    for field in ("seq", "prev_hash", "hash"):
+        assert field not in events[0]["payload"]
+    assert events[0]["payload"]["secret"] == "payload"
+
+    # Full-event branch: every core key present, store fields ride
+    # along — they are stripped from the event itself.
+    drop.write_text(stored_line + "\n", encoding="utf-8")
+    events = ingest.ingest_drop(drop)
+    assert len(events) == 1
+    for field in ("seq", "prev_hash", "hash"):
+        assert field not in events[0]
+    assert events[0]["payload"] == {"secret": "payload"}
+
+    # And the stripped event seals into a fresh store cleanly.
+    out = tmp_path / "out.jsonl"
+    added, _ = ingest.ingest_drop_into_store(out, drop)
+    assert added == 1
+    assert store_mod.verify(out).ok

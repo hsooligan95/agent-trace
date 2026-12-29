@@ -26,10 +26,19 @@ records the original's digest before and after the kit was built.
   Also: the record rewritten and fully re-signed by a throwaway key
   (only `require_key` can refuse it), a witness record that misquotes
   its anchor, and an intact chain holding a negative cost.
-- `generate_vectors.py` — regenerates the whole kit from any real
+- `adversarial/` — small stores sealed by the repo writer, one per
+  canonicalisation shape the implementations were found to disagree
+  on (backlog 38-43): integers past 2^53 and u64, exponent and
+  long-decimal floats, U+007F in values and keys, key orders mixing
+  the BMP edge with the astral plane, a tampered big-int store, and
+  a duplicate-key store no conforming parser may surface.
+- `generate_vectors.py` — regenerates the golden kit from any real
   record directory: `python conformance/generate_vectors.py SRC [KIT]`.
   Every expected hash is computed by the AgentTrace library from the
   copied record; nothing is hand-entered.
+- `build_adversarial.py` — rebuilds the `adversarial/` stores and
+  merges their vectors into the manifest; run it after
+  `generate_vectors.py`, which rewrites the manifest wholesale.
 
 ## Running the checker
 
@@ -40,7 +49,7 @@ PYTHONPATH=. python -m agenttrace.cli conformance --kit conformance
 ```
 
 It prints one `PASS`/`FAIL` line per vector and exits 0 only when
-all 24 vectors behave as pinned — golden vectors verify, negative
+all 40 vectors behave as pinned — golden vectors verify, negative
 vectors fail at the pinned check and seq.
 
 A vector may carry `require_key`: pass it to your signer check

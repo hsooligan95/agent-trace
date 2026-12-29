@@ -31,7 +31,7 @@ is real; so are the counterarguments, which are listed with the plan.
   cost is refused by readers, by `seq`; a witness record may not
   misquote the anchor it names; `anchored_at` order is not a
   verdict. (docs/FORMAT.md §6, §9 E19/E27/E28, §10; the kit now has
-  24 vectors, run in Python and TypeScript)
+  40 vectors, run in Python and TypeScript)
 - **Claude Code producer (2026-12-25)** — a session transcript
   becomes commands, test results, edited paths and refused tool
   calls under source `claude-lane`. It recorded the sessions that
