@@ -153,6 +153,11 @@ The full integrate transcript as a still: [docs/images/integrate-wizard.png](doc
 
 One run, six stops — capture, chain, sign, witness, verify, evidence. The [live version of this diagram](https://hsooligan95.github.io/#architecture) is interactive: click each stop for what it proves and where its honesty runs out, or trace a real run through it.
 
+![Architecture: one run, six stops — capture, chain, sign, witness, verify, evidence](docs/images/architecture.png)
+
+<details>
+<summary>Diagram source (Mermaid)</summary>
+
 ```mermaid
 flowchart LR
     A["Capture<br/>wrapper · drop file · emitter"] --> B["Chain<br/>hash-chained store you own"]
@@ -163,6 +168,8 @@ flowchart LR
     D --> E
     E --> F["Evidence<br/>NIST 800-53 · EU AI Act Art. 12 pack"]
 ```
+
+</details>
 
 ## Wiring it into an existing project
 
