@@ -1,6 +1,11 @@
 # Every push and pull request: the full suite, the README's test count,
-# and the TypeScript verifier. Added after a push made from a stale copy
-# overwrote newer code and left main failing with nothing to say so.
+# and the full conformance kit run against all four verifier
+# implementations (Python in the suite, TypeScript below, the pack's
+# embedded JS and the Rust binary inside the suite's kit legs).
+# Added after a push made from a stale copy overwrote newer code and
+# left main failing with nothing to say so; extended 2026-12-29 after
+# a scan found the Rust and pack-JS verifiers — the two this workflow
+# did not run — diverging from the reference on real value shapes.
 name: tests
 
 on:
@@ -20,10 +25,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
       - run: pip install -e ".[dev]"
+      - name: Rust verifier unit tests + release build (warms the kit leg)
+        run: |
+          cargo test --release --manifest-path rust/agenttrace-verify/Cargo.toml
+          cargo build --release --manifest-path rust/agenttrace-verify/Cargo.toml
       - run: python -m pytest -q
       - name: README test count matches what pytest collects
         run: |
