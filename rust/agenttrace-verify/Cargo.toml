@@ -11,7 +11,7 @@ license = "MIT"
 # serde_json falls back to f64 and the canonical form diverges
 # from Python's, falsely breaking the chain at the carrying event.
 serde_json = { version = "1", features = ["arbitrary_precision"] }
-sha2 = "0.10"
+sha2 = "0.11"
 
 [profile.release]
 opt-level = 3
