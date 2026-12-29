@@ -1,0 +1,68 @@
+name: install-smoke
+
+# Install + smoke tests on the platforms the local matrix cannot run:
+# Windows and macOS, across the full Requires-Python range (>=3.10).
+# Prepared 2026-12-29 (install matrix round 2, scenario 11) — NOT yet
+# in the repo: the maintenance PAT cannot push workflow files, so this
+# file is pasted into .github/workflows/install-smoke.yml by Andrew,
+# like tests.yml was. Until it runs, all Windows/macOS statements in
+# the matrix report are static-audit findings, not test results.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  install-smoke:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install the package with the signing extra
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[signing]"
+
+      - name: Smoke — setup, ingest, anchor, verify a tiny record
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/at-smoke"
+          mkdir -p "$WORK"
+          python - "$WORK/drop.jsonl" <<'PYEOF'
+          import json, sys
+          events = [
+              {"type": "note", "text": "ci smoke event one"},
+              {"type": "note", "text": "ci smoke event two"},
+          ]
+          with open(sys.argv[1], "w", encoding="utf-8") as fh:
+              for e in events:
+                  fh.write(json.dumps(e) + "\n")
+          PYEOF
+          agenttrace setup --yes --store "$WORK/store.jsonl" --anchors "$WORK/anchors.jsonl"
+          agenttrace ingest --store "$WORK/store.jsonl" --drop "$WORK/drop.jsonl"
+          agenttrace anchor --store "$WORK/store.jsonl" --anchors "$WORK/anchors.jsonl"
+          agenttrace verify --store "$WORK/store.jsonl" --anchors "$WORK/anchors.jsonl"
+
+      - name: Store bytes stay LF-only (no CRLF translation on Windows)
+        shell: bash
+        run: |
+          python - "$RUNNER_TEMP/at-smoke/store.jsonl" <<'PYEOF'
+          import sys
+          data = open(sys.argv[1], "rb").read()
+          assert b"\r\n" not in data, "store contains CRLF line endings"
+          print("LF-only OK:", len(data), "bytes")
+          PYEOF
