@@ -147,6 +147,8 @@ The first-run wizard (`agenttrace setup`) and the 60-second tour (`agenttrace de
 
 The full integrate transcript as a still: [docs/images/integrate-wizard.png](docs/images/integrate-wizard.png).
 
+**Live demos:** six interactive demos run in your browser on the real production record — verify and tamper with the chain, open the evidence pack, watch a run become a record, read the assessor's coverage view, shred a subject and re-prove the erasure, replay and diff real runs — plus the workflow videos and the complete FAQ: [hsooligan95.github.io/demos/](https://hsooligan95.github.io/demos/).
+
 ## Architecture
 
 One run, six stops — capture, chain, sign, witness, verify, evidence. The [live version of this diagram](https://hsooligan95.github.io/#architecture) is interactive: click each stop for what it proves and where its honesty runs out, or trace a real run through it.
