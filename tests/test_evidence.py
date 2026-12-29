@@ -2,13 +2,62 @@
 run, so a tampered record can only ever produce a NOT VERIFIED pack.
 """
 import json
+import shutil
+import subprocess
 import zipfile
+
+import pytest
 
 from agenttrace import anchor, evidence, store
 from agenttrace.cli import main
 from agenttrace.schema import new_event
 
 KEY = "test-signing-key-not-a-real-secret"
+
+node = shutil.which("node")
+needs_node = pytest.mark.skipif(
+    node is None,
+    reason="node not installed on this machine: the HTML pack's "
+           "embedded JS verifier cannot execute headlessly here")
+
+# Minimal DOM stub: just enough for the pack's embedded verifier
+# (_JS_VERIFIER in agenttrace/evidence.py) to run under Node and print
+# its verdict. The blobs and the verifier script are extracted from the
+# generated pack itself, so the code under test is the shipped code.
+_NODE_HARNESS = r"""
+const fs = require("fs");
+const html = fs.readFileSync(process.argv[2], "utf8");
+function blob(id) {
+  const m = html.match(new RegExp('id="' + id + '">([\\s\\S]*?)</script>'));
+  if (!m) { console.error("missing blob " + id); process.exit(2); }
+  return m[1];
+}
+const els = {};
+function el(id) {
+  if (!els[id]) els[id] = {
+    textContent: "", innerHTML: "", className: "", children: [],
+    appendChild(c) { this.children.push(c); },
+    addEventListener() {}
+  };
+  return els[id];
+}
+el("at-events").textContent = blob("at-events");
+el("at-anchors").textContent = blob("at-anchors");
+el("at-witness").textContent = blob("at-witness");
+global.document = {
+  getElementById: el,
+  createElement: () => ({ textContent: "", className: "" })
+};
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+eval(scripts[scripts.length - 1]);
+const t0 = Date.now();
+(function poll() {
+  const v = el("at-verdict").textContent;
+  if (v && v.indexOf("BROWSER VERDICT") === 0) { console.log(v); process.exit(0); }
+  if (Date.now() - t0 > 60000) { console.error("timeout, verdict=" + v); process.exit(3); }
+  setTimeout(poll, 100);
+})();
+"""
 
 
 def _events(n=3, trace_id="trace-ev"):
@@ -118,6 +167,44 @@ def test_html_pack_embeds_record_and_verifier(tmp_path, monkeypatch):
     assert "runVerification" in html
     assert "BROWSER VERDICT" in html
     assert "GENERATOR'S VERDICT" in html
+
+
+@needs_node
+def test_html_pack_browser_verifier_handles_whole_number_floats(
+        tmp_path, monkeypatch):
+    """Regression (2026-12-29): a payload whole-number float (2.0)
+    hashed as "2.0" by Python's canonical JSON but as "2" by the pack's
+    embedded JS canonicaliser, so the browser verdict disagreed with
+    the CLI on a valid record (full swarm record, seq 3668). The
+    embedded verifier must now reach VERIFIED on such a record, in
+    agreement with the Python verifier."""
+    monkeypatch.setenv("AGENTTRACE_SIGNING_KEY", KEY)
+    s = tmp_path / "store.jsonl"
+    a = tmp_path / "anchors.jsonl"
+    evs = _events()
+    evs.append(new_event(trace_id="trace-ev", ts="2026-11-21T00:04:00Z",
+                         source="agent-canary", agent="agent-canary",
+                         type="run_finished",
+                         payload={"duration_s": 2.0, "tiny_s": 1e-07,
+                                  "partial_s": 2.5, "retries": 2}))
+    store.append_events(s, evs)
+    anchor.anchor_store(s, a, KEY, environment="test")
+    # Python side: the record is valid and 2.0 canonicalises as "2.0".
+    report = evidence.gather(s, a, key=KEY)
+    assert evidence.verified(report)
+    stored = json.loads(s.read_text().splitlines()[-1])
+    assert '"duration_s":2.0' in store.canonical(stored)
+    out = tmp_path / "pack.html"
+    rc = main(["evidence", "--store", str(s), "--anchors", str(a),
+               "--format", "html", "--out", str(out)])
+    assert rc == 0
+    harness = tmp_path / "run_pack_verifier.js"
+    harness.write_text(_NODE_HARNESS)
+    run = subprocess.run([node, str(harness), str(out)],
+                         capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "BROWSER VERDICT: VERIFIED" in run.stdout
+    assert "NOT VERIFIED" not in run.stdout
 
 
 def test_bundle_contents(tmp_path, monkeypatch):

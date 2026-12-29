@@ -427,8 +427,102 @@ def _json_blob(obj) -> str:
 
 
 _JS_VERIFIER = r"""
+var AT_FLOAT = typeof Symbol === "function" ? Symbol("at-float") : "__at_float__";
+function pyNum(v) {
+  // Python repr of a number, as in store.canonical's json.dumps.
+  // Ported from the demo-1 page formatter (proven 40/40 on real data).
+  if (Number.isInteger(v)) return String(v);
+  var m = v.toExponential().match(/^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/);
+  var sign = m[1], digits = m[2] + (m[3] || ""), E = parseInt(m[4], 10);
+  if (E >= -4 && E < 16) {
+    var s;
+    if (E >= digits.length - 1) s = digits + "0".repeat(E - digits.length + 1) + ".0";
+    else if (E >= 0) s = digits.slice(0, E + 1) + "." + digits.slice(E + 1);
+    else s = "0." + "0".repeat(-E - 1) + digits;
+    return sign + s;
+  }
+  var mant = digits.length > 1 ? digits[0] + "." + digits.slice(1) : digits[0];
+  return sign + mant + "e" + (E < 0 ? "-" : "+") + String(Math.abs(E)).padStart(2, "0");
+}
+function pyFloat(v) {
+  // Python repr of a float whose token carried a "." or an exponent:
+  // pyNum's fixed/scientific logic without the integer shortcut, so a
+  // whole-number float keeps its ".0" (2.0 -> "2.0", never "2").
+  if (v === 0) return Object.is(v, -0) ? "-0.0" : "0.0";
+  var m = v.toExponential().match(/^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/);
+  var sign = m[1], digits = m[2] + (m[3] || ""), E = parseInt(m[4], 10);
+  if (E >= -4 && E < 16) {
+    var s;
+    if (E >= digits.length - 1) s = digits + "0".repeat(E - digits.length + 1) + ".0";
+    else if (E >= 0) s = digits.slice(0, E + 1) + "." + digits.slice(E + 1);
+    else s = "0." + "0".repeat(-E - 1) + digits;
+    return sign + s;
+  }
+  var mant = digits.length > 1 ? digits[0] + "." + digits.slice(1) : digits[0];
+  return sign + mant + "e" + (E < 0 ? "-" : "+") + String(Math.abs(E)).padStart(2, "0");
+}
+function parsePy(text) {
+  // JSON.parse erases the int/float distinction (2.0 -> 2), and Python's
+  // canonical form keeps it (2.0 hashes as "2.0"). This parser preserves
+  // it: a number token containing "." or an exponent becomes a tagged
+  // float wrapper that canon() formats with pyFloat().
+  var i = 0, n = text.length;
+  var numRe = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+  function ws() { while (i < n && " \t\n\r".indexOf(text[i]) >= 0) i++; }
+  function parseStr() {
+    i++;
+    var out = "", esc = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+    while (i < n) {
+      var c = text[i];
+      if (c === '"') { i++; return out; }
+      if (c === "\\") {
+        var e = text[i + 1];
+        if (e === "u") { out += String.fromCharCode(parseInt(text.substr(i + 2, 4), 16)); i += 6; }
+        else { out += esc[e]; i += 2; }
+      } else { out += c; i++; }
+    }
+    return out;
+  }
+  function parseVal() {
+    ws();
+    var c = text[i];
+    if (c === "{") {
+      i++; var o = {}; ws();
+      if (text[i] === "}") { i++; return o; }
+      while (true) {
+        ws(); var k = parseStr(); ws(); i++;
+        o[k] = parseVal(); ws();
+        if (text[i] === ",") { i++; continue; }
+        i++; return o;
+      }
+    }
+    if (c === "[") {
+      i++; var arr = []; ws();
+      if (text[i] === "]") { i++; return arr; }
+      while (true) {
+        arr.push(parseVal()); ws();
+        if (text[i] === ",") { i++; continue; }
+        i++; return arr;
+      }
+    }
+    if (c === '"') return parseStr();
+    if (text.startsWith("true", i)) { i += 4; return true; }
+    if (text.startsWith("false", i)) { i += 5; return false; }
+    if (text.startsWith("null", i)) { i += 4; return null; }
+    numRe.lastIndex = i;
+    var tok = numRe.exec(text)[0];
+    i += tok.length;
+    var v = Number(tok);
+    if (/[.eE]/.test(tok)) { var w = {}; w[AT_FLOAT] = v; return w; }
+    return v;
+  }
+  return parseVal();
+}
 function canon(o) {
-  if (o === null || typeof o !== "object") return JSON.stringify(o);
+  if (o !== null && typeof o === "object" && o[AT_FLOAT] !== undefined)
+    return pyFloat(o[AT_FLOAT]);
+  if (o === null || typeof o !== "object")
+    return typeof o === "number" ? pyNum(o) : JSON.stringify(o);
   if (Array.isArray(o)) return "[" + o.map(canon).join(",") + "]";
   var ks = Object.keys(o).sort();
   return "{" + ks.map(function (k) { return JSON.stringify(k) + ":" + canon(o[k]); }).join(",") + "}";
@@ -452,9 +546,9 @@ function hex(buf) {
 async function sha256(bytes) { return hex(await crypto.subtle.digest("SHA-256", bytes)); }
 
 async function runVerification() {
-  var events = JSON.parse(document.getElementById("at-events").textContent);
-  var anchors = JSON.parse(document.getElementById("at-anchors").textContent);
-  var witness = JSON.parse(document.getElementById("at-witness").textContent);
+  var events = parsePy(document.getElementById("at-events").textContent);
+  var anchors = parsePy(document.getElementById("at-anchors").textContent);
+  var witness = parsePy(document.getElementById("at-witness").textContent);
   var rows = [], failed = false, anchoredThrough = 0;
   function row(label, ok, detail) {
     rows.push({ label: label, ok: ok, detail: detail });
@@ -641,10 +735,9 @@ def render_html(report: dict, anchors_entries=None, witness_records=None) -> str
               "--anchors anchors.jsonl --require-key KEY_ID</p>",
               f"<p>Signing fingerprint this file claims: <span class=\"mono\">"
               f"{_html.escape(str(anchor.get('key_id', 'see the anchor log')))}</span>. "
-              "Known edge: records whose payloads contain whole-number "
-              "decimal values (such as 1.0) can canonicalise differently "
-              "in a browser — if the two verdicts ever disagree, the "
-              "CLI is authoritative.</p>",
+              "The browser verifier canonicalises exactly as the CLI "
+              "does, whole-number decimal values (such as 1.0) included "
+              "— the two verdicts are expected to agree.</p>",
               "</main>",
               f"<script type=\"application/json\" id=\"at-events\">{_json_blob(report['events'])}</script>",
               f"<script type=\"application/json\" id=\"at-anchors\">{_json_blob(anchors_entries or [])}</script>",
