@@ -55,10 +55,12 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agenttrace import anchor as anchor_mod  # noqa: E402
+from agenttrace import completeness as completeness_mod  # noqa: E402
 from agenttrace import costing as costing_mod  # noqa: E402
 from agenttrace import query as query_mod  # noqa: E402
 from agenttrace import replay as replay_mod  # noqa: E402
 from agenttrace import store as store_mod  # noqa: E402
+from agenttrace import witness as witness_mod  # noqa: E402
 from agenttrace.schema import validate_event  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -722,9 +724,165 @@ def build_compare(path: Path, trace_a: str, trace_b: str) -> dict | None:
     return replay_mod.diff_traces(events, trace_a, events, trace_b)
 
 
+# ---------------------------------------------------------------------
+# Slice 4: event explorer, integrity timeline, completeness matrix.
+# Same pattern as every slice above -- query-layer derivations over
+# the store (plus the anchor/witness logs the server was given),
+# GET-only, no server state.
+# ---------------------------------------------------------------------
+
+EXPLORE_CAP = 200
+
+
+def _tool_of(event: dict) -> str | None:
+    p = event.get("payload") or {}
+    return p.get("tool") or p.get("tool_name") or None
+
+
+def build_explore(path: Path, *, q: str = "", actor: str | None = None,
+                  tool: str | None = None, type: str | None = None,
+                  from_ts: str | None = None, to_ts: str | None = None,
+                  trace_id: str | None = None) -> dict:
+    """Event explorer (Splunk pattern): faceted filter + full-text
+    search over the whole stored event (payload included). Actor
+    matches source, agent, or effective instance. Time range is an
+    ISO-ts string range (stored ts are ISO, so lexicographic order
+    is chronological). Rows are capped; the matched total is always
+    reported so the cap is never silent."""
+    events = load_store_events(path)
+    facets = {
+        "actor": dict(Counter(e["source"] for e in events)),
+        "agent": dict(Counter(e["agent"] for e in events)),
+        "type": dict(Counter(e["type"] for e in events)),
+        "tool": dict(Counter(t for e in events if (t := _tool_of(e)))),
+        "trace": dict(Counter(e["trace_id"] for e in events)),
+    }
+    mine = query_mod.query_events(events, trace_id=trace_id, type=type)
+    if actor:
+        mine = [e for e in mine if actor in
+                (e["source"], e["agent"], query_mod.event_instance(e))]
+    if tool:
+        mine = [e for e in mine if _tool_of(e) == tool]
+    if from_ts:
+        mine = [e for e in mine if e["ts"] >= from_ts]
+    if to_ts:
+        mine = [e for e in mine if e["ts"] <= to_ts]
+    if q:
+        needle = q.lower()
+        mine = [e for e in mine if needle in
+                json.dumps(e, sort_keys=True, default=str).lower()]
+    rows = [{
+        "seq": e["seq"], "ts": e["ts"], "trace_id": e["trace_id"],
+        "source": e["source"], "agent": e["agent"],
+        "instance": query_mod.event_instance(e),
+        "type": e["type"], "kind": e["kind"], "tool": _tool_of(e),
+        "summary": query_mod.summarize_event(e),
+        "payload_text": _short(e["payload"], 600),
+    } for e in mine[-EXPLORE_CAP:]][::-1]
+    return {"total": len(mine), "shown": len(rows), "events": rows,
+            "facets": facets}
+
+
+def _witness_default(anchors_path: Path | None) -> Path | None:
+    """The witness log belonging to an anchor log, mirroring the
+    CLI's discovery: `<anchors>.witness.jsonl`, then the sibling
+    with 'anchors' swapped for 'witness'."""
+    if anchors_path is None:
+        return None
+    candidates = [Path(str(anchors_path) + ".witness.jsonl"),
+                  anchors_path.with_suffix(".witness.jsonl"),
+                  anchors_path.with_name(
+                      anchors_path.name.replace("anchors", "witness"))]
+    for cand in candidates:
+        if cand.exists():
+            return cand
+    return None
+
+
+def build_integrity(path: Path, anchors_path: Path | None = None,
+                    witness_path: Path | None = None) -> dict:
+    """Integrity timeline: the chain's seq progression, the anchor
+    points, and the witness entries, on one seq axis. Anchor and
+    witness absence is stated, never faked: no anchor log served ->
+    ``anchors`` is None; no witness log found -> empty list plus
+    the paths that were looked for."""
+    events = load_store_events(path)
+    flags = chain_flags(events)
+    anchors = None
+    if anchors_path is not None and anchors_path.exists():
+        try:
+            anchors = [{
+                "event_count": e.get("event_count"),
+                "anchored_at": e.get("anchored_at"),
+                "head": e.get("head"), "environment": e.get("environment"),
+                "key_id": e.get("key_id"), "sig_alg": e.get("sig_alg"),
+                "trace_id": e.get("trace_id"),
+            } for e in anchor_mod.load_anchor_entries(anchors_path)
+                if e.get("kind") == "anchor"]
+        except Exception as exc:  # unreadable log: report, don't crash
+            anchors = {"error": str(exc)}
+    wpath = witness_path or _witness_default(anchors_path)
+    witnesses = []
+    if wpath is not None and wpath.exists():
+        try:
+            witnesses = [{
+                "witnessed_at": e.get("witnessed_at"),
+                "anchor_digest": e.get("anchor_digest"),
+                "event_count": e.get("event_count"), "head": e.get("head"),
+                "witness_hash": e.get("witness_hash"),
+                "key_id": e.get("key_id"),
+            } for e in witness_mod.load_witness_entries(wpath)]
+        except Exception as exc:
+            witnesses = {"error": str(exc)}
+    return {
+        "chain": chain_status(path),
+        "anchor_status": anchor_status(path, anchors_path),
+        "events": [{"seq": e["seq"], "ts": e["ts"], "type": e["type"],
+                    "source": e["source"], "hash": e.get("hash"),
+                    "verified": flags.get(e["seq"], False)}
+                   for e in events],
+        "anchors": anchors,
+        "witnesses": witnesses,
+        "witness_path": str(wpath) if wpath else None,
+    }
+
+
+def build_completeness_view(path: Path) -> dict:
+    """Completeness matrix: per run (trace), presence/absence of the
+    required capture event types from agenttrace.completeness
+    (capture_run_started / capture_run_finished / capture_gap),
+    with each run's state taken from assess_completeness itself --
+    NOT ATTESTED is a distinct state, never silently COMPLETE."""
+    events = load_store_events(path)
+    report = completeness_mod.assess_completeness(events)
+    required = sorted(completeness_mod.COMPLETENESS_TYPES)
+    by_trace: dict[str, Counter] = {}
+    for e in events:
+        by_trace.setdefault(e["trace_id"], Counter())[e["type"]] += 1
+    state_by_run = {r["run_id"]: r for r in report["runs"]}
+    rows = []
+    for trace_id in sorted(by_trace):
+        counts = by_trace[trace_id]
+        run = state_by_run.get(trace_id)
+        rows.append({
+            "run_id": trace_id, "trace_id": trace_id,
+            "events": sum(counts.values()),
+            "present": {t: counts.get(t, 0) for t in required},
+            "state": run["state"] if run else completeness_mod.NOT_ATTESTED,
+            "problems": run["problems"] if run else [],
+            "producer": run["producer"] if run else None,
+        })
+    return {"state": report["state"], "required_types": required,
+            "attested_runs": report["attested_runs"],
+            "unattested_traces": report["unattested_traces"],
+            "runs": rows,
+            "attested": [{**r} for r in report["runs"]]}
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     store_path: Path = Path("store.jsonl")
     anchors_path: Path | None = None
+    witness_path: Path | None = None
     fleet_root: str | None = None
     protocol_version = "HTTP/1.1"
 
@@ -829,6 +987,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     self._json(404, {"error": "no such trace pair"})
                 else:
                     self._json(200, payload)
+            elif parsed.path == "/api/explore":
+                qs = parse_qs(parsed.query)
+                g = lambda name: qs.get(name, [None])[0] or None  # noqa: E731
+                self._json(200, build_explore(
+                    self.store_path, q=qs.get("q", [""])[0],
+                    actor=g("actor"), tool=g("tool"), type=g("type"),
+                    from_ts=g("from"), to_ts=g("to"), trace_id=g("trace")))
+            elif parsed.path == "/api/integrity":
+                self._json(200, build_integrity(
+                    self.store_path, self.anchors_path, self.witness_path))
+            elif parsed.path == "/api/completeness":
+                self._json(200, build_completeness_view(self.store_path))
             elif parsed.path == "/api/incidents":
                 self._json(200, build_incidents(self.store_path))
             elif parsed.path == "/api/incident":
@@ -866,12 +1036,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
 def make_server(store_path: str | Path, host: str = "127.0.0.1",
                 port: int = 8765,
                 fleet_root: str | None = None,
-                anchors_path: str | Path | None = None) -> ThreadingHTTPServer:
+                anchors_path: str | Path | None = None,
+                witness_path: str | Path | None = None) -> ThreadingHTTPServer:
     if fleet_root is None:
         fleet_root = os.environ.get("AGENTTRACE_FLEET_ROOT") or None
     handler = type("BoundDashboardHandler", (DashboardHandler,),
                    {"store_path": Path(store_path),
                     "anchors_path": Path(anchors_path) if anchors_path else None,
+                    "witness_path": Path(witness_path) if witness_path else None,
                     "fleet_root": fleet_root})
     return ThreadingHTTPServer((host, port), handler)
 
@@ -884,6 +1056,9 @@ def main(argv: list[str] | None = None) -> int:
                                           "status in the header (verified when a "
                                           "signing key is available; default: the "
                                           "path saved by `agenttrace setup`)")
+    parser.add_argument("--witness", help="witness log JSONL for the integrity "
+                                          "timeline (default: discovered beside "
+                                          "the anchor log, as the CLI does)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(argv)
@@ -896,7 +1071,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.store:
         parser.error("no store given and none saved — run "
                      "`agenttrace setup` first, or pass --store")
-    server = make_server(args.store, args.host, args.port, anchors_path=args.anchors)
+    server = make_server(args.store, args.host, args.port,
+                         anchors_path=args.anchors, witness_path=args.witness)
     fleet = server.RequestHandlerClass.fleet_root
     print(f"AgentTrace dashboard (read-only) -> http://{args.host}:{args.port}/ "
           f"store={args.store} fleet_root={fleet or '(unset)'}", flush=True)

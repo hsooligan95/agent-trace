@@ -297,6 +297,32 @@
   .cmp-row .k{font-size:9.5px;font-weight:700;letter-spacing:.12em;color:var(--orange);
     border:1px solid var(--orange);padding:0 6px;white-space:nowrap}
   .cmp-row .d{color:var(--ink)}
+  /* slice 4: explore / integrity timeline / completeness matrix */
+  .ex-input{font-family:var(--mono);background:var(--panel);color:var(--ink);
+    border:1px solid var(--line2);padding:4px 7px;font-size:12px;border-radius:2px}
+  #ex-q{min-width:220px;flex:1}
+  .ex-row{display:flex;gap:8px;padding:3px 4px;font-size:12px;white-space:nowrap;
+    overflow:hidden;border-bottom:1px solid var(--panel);cursor:pointer}
+  .ex-row:hover{background:#12161d}
+  .ex-row .pl{display:none;white-space:pre-wrap;word-break:break-word;color:var(--dim);
+    font-size:11.5px;padding:4px 0 6px 44px}
+  .ex-row.open{flex-wrap:wrap} .ex-row.open .pl{display:block;flex-basis:100%}
+  #int-track{position:relative;height:118px;margin:6px 4px 0;overflow-x:auto;overflow-y:hidden}
+  #int-inner{position:relative;height:100%}
+  #int-inner .axis{position:absolute;left:0;right:0;top:52px;height:2px;background:var(--line2)}
+  .int-ev{position:absolute;top:46px;width:3px;height:14px;background:var(--blue);
+    transform:translateX(-50%);border-radius:1px}
+  .int-ev.bad{background:var(--bad)}
+  .int-anchor{position:absolute;top:30px;transform:translateX(-50%);text-align:center;width:120px}
+  .int-anchor .dia{width:11px;height:11px;margin:0 auto;background:var(--amber);
+    transform:rotate(45deg)}
+  .int-anchor .lb{font-size:9.5px;color:var(--amber);margin-top:15px;white-space:nowrap}
+  .int-wit{position:absolute;top:66px;transform:translateX(-50%);text-align:center;width:120px}
+  .int-wit .sq2{width:10px;height:10px;margin:0 auto;background:var(--teal)}
+  .int-wit .lb{font-size:9.5px;color:var(--teal);margin-top:3px;white-space:nowrap}
+  .mx-yes{color:var(--ok);font-weight:700;text-align:center}
+  .mx-no{color:var(--bad);text-align:center}
+  .mx-gap{color:var(--dim);text-align:center}
 </style>
 </head>
 <body>
@@ -313,6 +339,9 @@
   <button id="nav-overview" type="button">OVERVIEW</button>
   <button id="nav-topology" type="button">TOPOLOGY — FLEET GRAPH</button>
   <button id="nav-replay" type="button">REPLAY</button>
+  <button id="nav-explore" type="button">EXPLORE</button>
+  <button id="nav-integrity" type="button">INTEGRITY</button>
+  <button id="nav-completeness" type="button">COMPLETENESS</button>
   <span class="where" id="nav-agent"></span>
   <span class="store" id="nav-store"></span>
 </nav>
@@ -543,6 +572,62 @@
       <button id="rp-cmp-go" type="button">COMPARE</button>
     </div>
     <div id="rp-cmp-out"><div class="empty-note">—</div></div>
+  </section>
+</div>
+
+<div id="view-explore" style="display:none">
+  <h1 style="font-size:19px;margin:0 0 2px;color:#eceff3">EVENT EXPLORER <span style="font-size:11px;color:var(--faint);font-weight:400">— filter &amp; full-text search over the whole record</span></h1>
+  <div class="inc-meta" id="ex-meta">—</div>
+  <section class="inc-block">
+    <div class="inc-controls">
+      <input class="ex-input" id="ex-q" type="text" placeholder="full-text search — payloads included…">
+      <label>ACTOR <select id="ex-actor"></select></label>
+      <label>TOOL <select id="ex-tool"></select></label>
+      <label>TYPE <select id="ex-type"></select></label>
+      <label>FROM <input class="ex-input" id="ex-from" type="text" placeholder="2026-01-01T00:00" size="17"></label>
+      <label>TO <input class="ex-input" id="ex-to" type="text" placeholder="2026-12-31T23:59" size="17"></label>
+      <button id="ex-go" type="button">SEARCH</button>
+      <button id="ex-clear" type="button">CLEAR</button>
+    </div>
+    <div class="inc-note">Time range compares the stored ISO timestamps. Click a row to see its payload. Newest first; the matched total is always shown.</div>
+  </section>
+  <section class="inc-block">
+    <h2>EVENTS <span class="sub" id="ex-count"></span></h2>
+    <div id="ex-list"><div class="empty-note">—</div></div>
+  </section>
+</div>
+
+<div id="view-integrity" style="display:none">
+  <h1 style="font-size:19px;margin:0 0 2px;color:#eceff3">INTEGRITY TIMELINE <span style="font-size:11px;color:var(--faint);font-weight:400">— chain, anchors &amp; witnesses on one seq axis</span></h1>
+  <div class="inc-meta" id="int-meta">—</div>
+  <section class="inc-block">
+    <div id="int-track"><div id="int-inner"></div></div>
+    <div class="legend">
+      <span><i style="border-color:var(--blue)"></i>chained event (seq progression)</span>
+      <span>◆ anchor — signed head at an event count</span>
+      <span>■ witness — published digest of an anchor</span>
+    </div>
+    <div class="inc-note">Internal consistency of the record — hashes recomputed against the store copy served here. Anchors/witnesses are shown from the logs the server was given; absence is stated, never filled in.</div>
+  </section>
+  <section class="inc-block">
+    <h2>ANCHORS &amp; WITNESSES</h2>
+    <div id="int-list"><div class="empty-note">—</div></div>
+  </section>
+</div>
+
+<div id="view-completeness" style="display:none">
+  <h1 style="font-size:19px;margin:0 0 2px;color:#eceff3">COMPLETENESS <span style="font-size:11px;color:var(--faint);font-weight:400">— per-run presence of the required capture event types (agenttrace.completeness)</span></h1>
+  <div class="inc-meta" id="cp-meta">—</div>
+  <section class="inc-block">
+    <h2>REQUIRED EVENT TYPES PER RUN <span class="sub">— ✓ present · ✗ absent · capture_gap is a declared hole, shown as its count</span></h2>
+    <div style="overflow-x:auto">
+    <table class="ftable" id="cp-table">
+      <thead><tr id="cp-head"></tr></thead>
+      <tbody id="cp-body"><tr><td class="sub">—</td></tr></tbody>
+    </table>
+    </div>
+    <div class="inc-note">Integrity is not completeness: the chain proves no recorded event was altered; it cannot prove every event that happened was recorded. NOT ATTESTED is a distinct state — no capture markers in the record — never a silent pass.</div>
+    <div id="cp-problems"></div>
   </section>
 </div>
 
@@ -883,7 +968,7 @@ function renderIncidents(st){
 }
 
 let incData = null, incIdx = 0;
-const VIEW_IDS = ["view-overview", "view-topology", "view-agent", "view-replay", "pagefoot"];
+const VIEW_IDS = ["view-overview", "view-topology", "view-agent", "view-replay", "view-explore", "view-integrity", "view-completeness", "pagefoot"];
 
 async function openIncident(seq, trace){
   let data;
@@ -1777,17 +1862,142 @@ async function loadAgent(){
   loadAgentEvents();
 }
 
+/* ---- slice 4: explore / integrity / completeness (reading views, no polling) ---- */
+function facetOptions(sel, counts, allLabel){
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">' + allLabel + '</option>' + Object.keys(counts || {})
+    .sort((a, b) => counts[b] - counts[a])
+    .map(v => '<option value="' + esc(v) + '">' + esc(v) + ' (' + counts[v] + ')</option>').join("");
+  if (cur && (counts || {})[cur] != null) sel.value = cur;
+}
+
+async function loadExplore(){
+  const q = new URLSearchParams();
+  const set = (k, v) => { if (v) q.set(k, v); };
+  set("q", $("ex-q").value.trim()); set("actor", $("ex-actor").value);
+  set("tool", $("ex-tool").value); set("type", $("ex-type").value);
+  set("from", $("ex-from").value.trim()); set("to", $("ex-to").value.trim());
+  let d;
+  try {
+    const r = await fetch("/api/explore?" + q.toString(), {cache:"no-store"});
+    if (!r.ok) return;
+    d = await r.json();
+  } catch(e){ $("livetxt").textContent = "SERVER UNREACHABLE"; return; }
+  facetOptions($("ex-actor"), Object.assign({}, d.facets.actor, d.facets.agent), "all actors");
+  facetOptions($("ex-tool"), d.facets.tool, "all tools");
+  facetOptions($("ex-type"), d.facets.type, "all types");
+  $("ex-meta").textContent = "whole store · " + d.total + " event(s) match";
+  $("ex-count").textContent = "— showing " + d.shown + " of " + d.total + " · newest first";
+  $("ex-list").innerHTML = d.events.length ? d.events.map(e =>
+    '<div class="ex-row"><span class="seq" style="color:var(--faint);min-width:36px;text-align:right">#' + e.seq + '</span>'
+    + '<span class="ts" style="color:var(--dim)">' + hhmmss(e.ts) + '</span>'
+    + '<span style="color:var(--amber);min-width:104px;overflow:hidden;text-overflow:ellipsis">' + esc(e.source) + '</span>'
+    + '<span style="color:var(--blue);min-width:128px;overflow:hidden;text-overflow:ellipsis">' + esc(e.type) + '</span>'
+    + (e.tool ? '<span style="color:var(--teal)">' + esc(e.tool) + '</span>' : '')
+    + '<span style="overflow:hidden;text-overflow:ellipsis">' + esc(e.summary || e.kind) + '</span>'
+    + '<span class="pl">' + esc(e.payload_text) + '</span></div>').join("")
+    : '<div class="empty-note">No events match these filters.</div>';
+  Array.prototype.forEach.call(document.querySelectorAll(".ex-row"), row =>
+    row.addEventListener("click", () => row.classList.toggle("open")));
+}
+$("ex-go").addEventListener("click", loadExplore);
+$("ex-q").addEventListener("keydown", e => { if (e.key === "Enter") loadExplore(); });
+$("ex-clear").addEventListener("click", () => {
+  ["ex-q", "ex-from", "ex-to"].forEach(id => $(id).value = "");
+  ["ex-actor", "ex-tool", "ex-type"].forEach(id => $(id).value = "");
+  loadExplore();
+});
+
+async function loadIntegrity(){
+  let d;
+  try {
+    const r = await fetch("/api/integrity", {cache:"no-store"});
+    if (!r.ok) return;
+    d = await r.json();
+  } catch(e){ $("livetxt").textContent = "SERVER UNREACHABLE"; return; }
+  updateChainPill(d.chain, d.anchor_status);
+  const n = d.events.length, maxSeq = n ? d.events[n - 1].seq : 1;
+  const anchors = Array.isArray(d.anchors) ? d.anchors : [];
+  const witnesses = Array.isArray(d.witnesses) ? d.witnesses : [];
+  $("int-meta").textContent = "chain " + d.chain.status + " · " + d.chain.count + " events"
+    + " · " + anchors.length + " anchor(s)" + (d.anchors === null ? " (no anchor log served)" : "")
+    + " · " + witnesses.length + " witness entr" + (witnesses.length === 1 ? "y" : "ies")
+    + (d.witness_path ? " · witness log " + d.witness_path.split("/").pop() : " · no witness log found");
+  const W = Math.max(680, n * 4);
+  const x = seq => (seq / Math.max(1, maxSeq) * (W - 70) + 35).toFixed(1);
+  $("int-inner").style.width = W + "px";
+  $("int-inner").innerHTML = '<div class="axis"></div>'
+    + d.events.map(e => '<div class="int-ev' + (e.verified ? "" : " bad") + '" style="left:' + x(e.seq)
+      + 'px" title="#' + e.seq + ' · ' + esc(e.type) + ' · ' + esc(e.source)
+      + (e.verified ? " · ✓" : " · ✗ HASH FAILED") + '"></div>').join("")
+    + anchors.map(a => '<div class="int-anchor" style="left:' + x(a.event_count || 0) + 'px" title="anchored '
+      + esc(a.anchored_at || "") + ' · head ' + esc(String(a.head || "").slice(0, 12)) + '…">'
+      + '<div class="dia"></div><div class="lb">ANCHOR @ ' + a.event_count + '</div></div>').join("")
+    + witnesses.map(w => '<div class="int-wit" style="left:' + x(w.event_count || 0) + 'px" title="witnessed '
+      + esc(w.witnessed_at || "") + ' · digest ' + esc(String(w.anchor_digest || "").slice(0, 12)) + '…">'
+      + '<div class="sq2"></div><div class="lb">WITNESS @ ' + w.event_count + '</div></div>').join("");
+  const rows = [];
+  anchors.forEach(a => rows.push('<div class="feed-row"><span style="color:var(--amber);font-weight:700">◆ ANCHOR</span>'
+    + '<span class="sm">at event ' + a.event_count + ' · ' + esc(a.anchored_at || "—") + ' · '
+    + esc(a.environment || "") + ' · ' + esc(a.sig_alg || "") + ' key ' + esc(String(a.key_id || "").slice(0, 8))
+    + ' · head ' + esc(String(a.head || "").slice(0, 12)) + '…</span></div>'));
+  witnesses.forEach(w => rows.push('<div class="feed-row"><span style="color:var(--teal);font-weight:700">■ WITNESS</span>'
+    + '<span class="sm">of anchor at event ' + w.event_count + ' · ' + esc(w.witnessed_at || "—")
+    + ' · digest ' + esc(String(w.anchor_digest || "").slice(0, 12)) + '… · witness hash '
+    + esc(String(w.witness_hash || "").slice(0, 12)) + '…</span></div>'));
+  if (d.anchors && !Array.isArray(d.anchors)) rows.push('<div class="empty-note">Anchor log unreadable: ' + esc(d.anchors.error) + '</div>');
+  if (d.witnesses && !Array.isArray(d.witnesses)) rows.push('<div class="empty-note">Witness log unreadable: ' + esc(d.witnesses.error) + '</div>');
+  $("int-list").innerHTML = rows.length ? rows.join("")
+    : '<div class="empty-note">No anchors or witnesses for this store — the server was given no anchor log, or none are recorded yet.</div>';
+}
+
+async function loadCompleteness(){
+  let d;
+  try {
+    const r = await fetch("/api/completeness", {cache:"no-store"});
+    if (!r.ok) return;
+    d = await r.json();
+  } catch(e){ $("livetxt").textContent = "SERVER UNREACHABLE"; return; }
+  $("cp-meta").textContent = "overall: " + d.state + " · " + d.attested_runs + " attested run(s)"
+    + (d.unattested_traces.length ? " · unattested: " + d.unattested_traces.length + " trace(s)" : "");
+  $("cp-head").innerHTML = "<th>RUN (TRACE)</th><th>EVENTS</th>"
+    + d.required_types.map(t => "<th>" + esc(t.toUpperCase()) + "</th>").join("")
+    + "<th>STATE</th>";
+  $("cp-body").innerHTML = d.runs.length ? d.runs.map(r =>
+    '<tr><td><span class="src" title="' + esc(r.run_id) + '">' + esc(trunc(r.run_id, 34)) + '</span>'
+    + (r.producer ? '<br><span class="sub">' + esc(r.producer) + '</span>' : '') + '</td>'
+    + '<td class="num">' + r.events + '</td>'
+    + d.required_types.map(t => {
+        const c = r.present[t] || 0;
+        if (t === "capture_gap") return '<td class="' + (c ? "mx-no" : "mx-gap") + '">' + (c ? c + " gap(s)" : "—") + '</td>';
+        return '<td class="' + (c ? "mx-yes" : "mx-no") + '">' + (c ? "✓ " + c : "✗") + '</td>';
+      }).join("")
+    + '<td class="num" style="color:' + (r.state === "COMPLETE" ? "var(--ok)" : r.state === "INCOMPLETE" ? "var(--bad)" : "var(--dim)") + '">' + esc(r.state) + '</td></tr>'
+  ).join("") : '<tr><td class="sub">No runs in this store.</td></tr>';
+  const probs = [];
+  d.runs.forEach(r => (r.problems || []).forEach(p =>
+    probs.push('<div class="cmp-row"><span class="k">INCOMPLETE</span><span class="d">'
+      + esc(trunc(r.run_id, 30)) + ' — ' + esc(p) + '</span></div>')));
+  $("cp-problems").innerHTML = probs.join("");
+}
+
 /* ---- routing + polling ---- */
 let currentView = "overview";
 
 function showView(name){
   currentView = name;
-  ["overview", "topology", "agent", "replay"].forEach(v => {
+  ["overview", "topology", "agent", "replay", "explore", "integrity", "completeness"].forEach(v => {
     $("view-" + v).style.display = v === name ? "" : "none";
   });
   $("nav-overview").className = name === "overview" ? "on" : "";
   $("nav-topology").className = name === "topology" ? "on" : "";
   $("nav-replay").className = name === "replay" ? "on" : "";
+  $("nav-explore").className = name === "explore" ? "on" : "";
+  $("nav-integrity").className = name === "integrity" ? "on" : "";
+  $("nav-completeness").className = name === "completeness" ? "on" : "";
+  if (name === "explore") loadExplore();
+  else if (name === "integrity") loadIntegrity();
+  else if (name === "completeness") loadCompleteness();
   $("nav-agent").textContent = name === "agent" && agSource ? "AGENT — " + agSource : "";
   tick();
 }
@@ -1807,6 +2017,9 @@ function route(){
     loadReplay({trace: p.get("trace"), from: p.get("from"), to: p.get("to"),
                 source: p.get("source"), run: p.get("run") === "1"});
   } else if (h === "#/topology") showView("topology");
+  else if (h === "#/explore") showView("explore");
+  else if (h === "#/integrity") showView("integrity");
+  else if (h === "#/completeness") showView("completeness");
   else showView("overview");
 }
 
@@ -1821,6 +2034,9 @@ function tick(){
 $("nav-overview").addEventListener("click", () => { location.hash = "#/"; });
 $("nav-topology").addEventListener("click", () => { location.hash = "#/topology"; });
 $("nav-replay").addEventListener("click", () => { location.hash = "#/replay"; });
+$("nav-explore").addEventListener("click", () => { location.hash = "#/explore"; });
+$("nav-integrity").addEventListener("click", () => { location.hash = "#/integrity"; });
+$("nav-completeness").addEventListener("click", () => { location.hash = "#/completeness"; });
 $("ag-back").addEventListener("click", () => { location.hash = "#/"; });
 window.addEventListener("hashchange", route);
 route();
