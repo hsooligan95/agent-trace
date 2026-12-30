@@ -73,7 +73,7 @@ def witness_latest(anchors_path: str | Path, witness_path: str | Path,
     record["witness_hash"] = _witness_hash(record)
     witness_path = Path(witness_path)
     witness_path.parent.mkdir(parents=True, exist_ok=True)
-    with witness_path.open("a", encoding="utf-8") as fh:
+    with witness_path.open("a", encoding="utf-8", newline="") as fh:
         fh.write(json.dumps(record) + "\n")
     return record
 

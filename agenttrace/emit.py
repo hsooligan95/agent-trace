@@ -89,7 +89,7 @@ def _write_event(event: dict) -> bool:
     if drop_path:
         path = Path(drop_path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as fh:
+        with path.open("a", encoding="utf-8", newline="") as fh:
             fh.write(json.dumps(event) + "\n")
         return True
     return False

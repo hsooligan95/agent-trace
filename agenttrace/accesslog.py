@@ -125,7 +125,7 @@ def record_access(store_path: str | Path, *, action: str,
     log_path.parent.mkdir(parents=True, exist_ok=True)
     # Single write of the full line, append mode (see module docstring
     # for the single-writer assumption this rests on).
-    with log_path.open("a", encoding="utf-8") as fh:
+    with log_path.open("a", encoding="utf-8", newline="") as fh:
         fh.write(json.dumps(entry) + "\n")
     return entry
 

@@ -133,7 +133,7 @@ def emit(transcript, drop, *, trace_id: str, source: str = SOURCE) -> int:
         if drop.exists() else set()
     fresh = [e for e in session_lines(transcript, trace_id, source)
              if e["payload"]["key"] not in known]
-    with drop.open("a", encoding="utf-8") as fh:
+    with drop.open("a", encoding="utf-8", newline="") as fh:
         for event in fresh:
             fh.write(json.dumps(event) + "\n")
     return len(fresh)
