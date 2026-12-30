@@ -149,6 +149,13 @@ prompts, replies, command output or file contents. Commands are scrubbed
 for known secret shapes, and a secret of an unknown shape typed into a
 command would be recorded, so keep secrets out of command lines.
 
+For a stream that will be watched live, add `--activity-only`: shell
+commands are recorded as the program that ran plus the command's
+SHA-256 — no command text at all — while exit codes and test summaries
+still land. That is the mode the Roth-converter lane wiring uses
+(source `roth-converter-claude-lane`), so its store carries activity
+metadata only.
+
 ## The events an auditor asks for (NIST AU-2)
 
 AgentTrace records what producers emit. Three kinds of event are easy to

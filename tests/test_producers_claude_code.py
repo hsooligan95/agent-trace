@@ -90,6 +90,33 @@ def test_session_maps_to_drop_lines(transcript, tmp_path):
     assert got[5]["payload"]["reason"] == "safetyCheck"
 
 
+def test_activity_only_drops_command_text(transcript, tmp_path):
+    import hashlib
+    drop = tmp_path / "drop.jsonl"
+    assert claude_code.emit(transcript, drop, trace_id="t",
+                            activity_only=True) == 7
+    got = lines(drop)
+    text = drop.read_text()
+    for content in ("secret-output", "pytest -q", "rm -rf", "sleep 99"):
+        assert content not in text
+    assert all("command" not in e["payload"] for e in got)
+    runs = [e for e in got
+            if e["type"] in ("command_run", "test_run", "policy_decision")]
+    assert [e["payload"]["program"] for e in runs] == [
+        "ls", "python", "false", "rm"]
+    assert runs[0]["payload"]["command_sha256"] == hashlib.sha256(
+        b"ls secret-output").hexdigest()
+    # outcomes survive: exit codes and test summaries are not content
+    assert runs[1]["payload"]["summary"] == "12 passed, 1 warning in 0.5s"
+    assert runs[2]["payload"]["exit_code"] == 3
+
+
+def test_program_names_the_program():
+    assert claude_code._program("FOO=1 sudo /usr/bin/git commit") == "git"
+    assert claude_code._program("ls -la") == "ls"
+    assert claude_code._program("") is None
+
+
 def test_outputs_prompts_and_file_contents_are_never_captured(
         transcript, tmp_path):
     drop = tmp_path / "drop.jsonl"

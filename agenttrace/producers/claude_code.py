@@ -16,6 +16,12 @@ Commands are scrubbed (agenttrace.redact) before they reach the drop
 file, then again at ingest. A file changed by a shell command shows up
 as that command, not as file_changed.
 
+With ``--activity-only`` the drop lines carry activity metadata only:
+a shell command becomes the program it ran plus the command's SHA-256
+(no command text at all), so a store built this way can be watched
+live without any session content riding along. Exit codes and test
+summaries are still recorded — they are outcomes, not content.
+
 The drop file is append-only and re-running adds only what is new, so
 it is safe to run repeatedly on a live session:
 
@@ -59,16 +65,35 @@ def _text(content) -> str:
                      if isinstance(b, dict))
 
 
-def _event(call: dict, block: dict, row: dict) -> tuple[str, dict]:
+def _program(command: str) -> str | None:
+    """The program a shell command ran: first real token, basename only.
+
+    Leading ``VAR=value`` assignments and ``sudo`` are skipped. Quoting
+    is not parsed — this names the program, it does not model the shell.
+    """
+    for token in command.split():
+        if token == "sudo" or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", token):
+            continue
+        return token.rsplit("/", 1)[-1] or None
+    return None
+
+
+def _event(call: dict, block: dict, row: dict,
+           activity_only: bool = False) -> tuple[str, dict]:
     name, args = call["name"], call.get("input") or {}
     payload = {"tool": name}
     if name == "Bash":
         command = str(args.get("command", ""))
-        payload["command"] = command[:MAX_TEXT]
-        if len(command) > MAX_TEXT:
-            payload["command_chars"] = len(command)
+        if activity_only:
+            payload["program"] = _program(command)
             payload["command_sha256"] = hashlib.sha256(
                 command.encode()).hexdigest()
+        else:
+            payload["command"] = command[:MAX_TEXT]
+            if len(command) > MAX_TEXT:
+                payload["command_chars"] = len(command)
+                payload["command_sha256"] = hashlib.sha256(
+                    command.encode()).hexdigest()
     elif name in _EDITORS:
         payload["path"] = args.get("file_path") or args.get("notebook_path")
     decision = row.get("permissionDecision") or {}
@@ -89,7 +114,8 @@ def _event(call: dict, block: dict, row: dict) -> tuple[str, dict]:
     return ("file_changed" if name in _EDITORS else "tool_call"), payload
 
 
-def session_lines(transcript, trace_id: str, source: str = SOURCE):
+def session_lines(transcript, trace_id: str, source: str = SOURCE,
+                  activity_only: bool = False):
     """Yield one drop line per completed fact, in transcript order."""
     calls: dict[str, dict] = {}
     started = False
@@ -118,7 +144,8 @@ def session_lines(transcript, trace_id: str, source: str = SOURCE):
             elif block.get("type") == "tool_result":
                 call = calls.pop(block.get("tool_use_id"), None)
                 if call:
-                    yield line(*_with_key(call, _event(call, block, row)))
+                    yield line(*_with_key(
+                        call, _event(call, block, row, activity_only)))
 
 
 def _with_key(call, event):
@@ -126,12 +153,14 @@ def _with_key(call, event):
     return kind, call["id"], payload
 
 
-def emit(transcript, drop, *, trace_id: str, source: str = SOURCE) -> int:
+def emit(transcript, drop, *, trace_id: str, source: str = SOURCE,
+         activity_only: bool = False) -> int:
     """Append the lines `drop` does not hold yet; return how many."""
     drop = Path(drop)
     known = {(r.get("payload") or {}).get("key") for r in _rows(drop)} \
         if drop.exists() else set()
-    fresh = [e for e in session_lines(transcript, trace_id, source)
+    fresh = [e for e in session_lines(transcript, trace_id, source,
+                                      activity_only)
              if e["payload"]["key"] not in known]
     with drop.open("a", encoding="utf-8", newline="") as fh:
         for event in fresh:
@@ -145,10 +174,13 @@ def main(argv=None) -> int:
     ap.add_argument("--drop", required=True)
     ap.add_argument("--trace-id", required=True)
     ap.add_argument("--source", default=SOURCE)
+    ap.add_argument("--activity-only", action="store_true",
+                    help="record activity metadata only: shell commands "
+                         "become program name + SHA-256, never text")
     args = ap.parse_args(argv)
     for path in args.transcript:
         added = emit(path, args.drop, trace_id=args.trace_id,
-                     source=args.source)
+                     source=args.source, activity_only=args.activity_only)
         print(f"{Path(path).stem}: {added} new drop line(s)")
     return 0
 
