@@ -493,3 +493,25 @@ A refund or credit has no representation yet. It needs its own event
 type rather than a negative cost.
 
 Pinned by `golden-cost-totals` and `negative-stored-negative-cost`.
+
+## 11. Legal holds
+
+A legal hold is recorded as two ordinary chained event types, so the
+hold is itself part of the tamper-evident record:
+
+- `legal_hold_placed` — payload: `matter` (string, the matter
+  reference) and `by` (string, who placed it), plus an optional scope:
+  `trace_id` (string), `seq_from` (integer), `seq_to` (integer).
+  Absent scope fields mean the widest scope; all absent means the
+  whole store.
+- `legal_hold_lifted` — payload: `hold_seq` (integer, the `seq` of
+  the `legal_hold_placed` event it lifts), `by` (string), and an
+  optional `reason` (string).
+
+A hold is ACTIVE from its placed event until a lifted event names its
+`seq`. Erasure (§ erasure receipts) over any event covered by an
+active hold MUST be refused, and the refusal MUST name the hold
+(matter, placer, seq). A lifted hold no longer blocks. Holds never
+alter or remove events; they only gate erasure. Stores written before
+this section existed contain no hold events and behave exactly as
+before.

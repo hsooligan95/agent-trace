@@ -1,6 +1,6 @@
 """AgentTrace CLI: setup / integrate / demo / dashboard / ingest / verify / anchor /
 witness / query / render / replay / diff / evidence / bundle / prove /
-coverage / policy / approve / provenance / cost / erase /
+coverage / policy / approve / provenance / cost / erase / hold /
 replay-verdict / questionnaire / retention / redact-report /
 export-otel / export-siem / attestation / access / verify-bundle. Run with
 no command for a plain-language home screen.
@@ -45,7 +45,7 @@ INGESTORS = {
 COMMANDS = ("setup", "integrate", "demo", "dashboard", "verify", "anchor",
             "witness", "ingest", "query", "render", "replay", "diff",
             "evidence", "bundle", "prove", "coverage", "policy",
-            "approve", "provenance", "cost", "erase", "replay-verdict",
+            "approve", "provenance", "cost", "erase", "hold", "replay-verdict",
             "questionnaire", "retention", "redact-report", "export-otel",
             "export-siem", "attestation", "access",
             "verify-logsiegel-receipt", "verify-receipt", "verify-bundle")
@@ -1134,6 +1134,55 @@ def cmd_erase(args) -> int:
     return 0
 
 
+def cmd_hold(args) -> int:
+    from . import holds as holds_mod
+    from . import store as store_mod
+    if not args.store:
+        print("hold needs a store (--store or a saved one)",
+              file=sys.stderr)
+        return 2
+    try:
+        if args.action == "place":
+            if not args.matter or not args.by:
+                print("hold place needs --matter and --by",
+                      file=sys.stderr)
+                return 2
+            event = holds_mod.place_hold(
+                args.store, matter=args.matter, by=args.by,
+                scope_trace_id=args.trace_id, seq_from=args.seq_from,
+                seq_to=args.seq_to)
+            print(f"legal hold placed at seq {event['seq']}: matter "
+                  f"{args.matter!r} by {args.by}; erasure over its "
+                  f"scope now refuses until the hold is lifted")
+            return 0
+        if args.action == "lift":
+            if not args.hold_seq or not args.by:
+                print("hold lift needs --hold-seq and --by",
+                      file=sys.stderr)
+                return 2
+            event = holds_mod.lift_hold(
+                args.store, hold_seq=args.hold_seq, by=args.by,
+                reason=args.reason)
+            print(f"legal hold at seq {args.hold_seq} lifted at seq "
+                  f"{event['seq']} by {args.by}")
+            return 0
+        active = holds_mod.active_holds(store_mod.load_events(args.store))
+        if not active:
+            print("no active legal holds on this store")
+            return 0
+        for hold in active:
+            p = hold["payload"]
+            scope = {k: p[k] for k in ("trace_id", "seq_from", "seq_to")
+                     if k in p}
+            print(f"seq {hold['seq']}: matter {p['matter']!r} by "
+                  f"{p['by']}" + (f" scope {scope}" if scope else
+                                  " scope: whole store"))
+        return 0
+    except ValueError as exc:
+        print(f"cannot {args.action} hold: {exc}", file=sys.stderr)
+        return 2
+
+
 def cmd_replay_verdict(args) -> int:
     from . import verdict as verdict_mod
     events = store_mod.load_events(args.store)
@@ -1399,6 +1448,25 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", help="report: write the verification "
                                  "report here (default: stdout)")
     p.set_defaults(func=cmd_erase)
+
+    p = sub.add_parser("hold", help="legal hold: place/lift/list "
+                                    "chained holds that make erasure "
+                                    "over their scope refuse, naming "
+                                    "the hold (backlog 58)")
+    p.add_argument("action", choices=("place", "lift", "list"))
+    p.add_argument("--store", help="store JSONL (default: the path saved by `agenttrace setup`)")
+    p.add_argument("--matter", help="place: the matter reference")
+    p.add_argument("--by", help="place/lift: who is placing or lifting")
+    p.add_argument("--hold-seq", type=int,
+                   help="lift: the seq of the legal_hold_placed event")
+    p.add_argument("--reason", help="lift: why the hold is lifted")
+    p.add_argument("--trace-id", dest="trace_id",
+                   help="place: scope the hold to one trace")
+    p.add_argument("--seq-from", type=int,
+                   help="place: scope the hold from this seq")
+    p.add_argument("--seq-to", type=int,
+                   help="place: scope the hold to this seq")
+    p.set_defaults(func=cmd_hold)
 
     p = sub.add_parser("replay-verdict", help="re-derive every "
                                               "decision in a trace "

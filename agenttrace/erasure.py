@@ -534,13 +534,25 @@ def erase_subject(store_path, keyring_path, subject_id: str) -> dict:
     # (2) Count the subject's encrypted events; refuse when zero.
     ref = subject_ref(subject_id)
     events = store_mod.load_events(store_path)
-    count = sum(1 for e in events
-                if _is_envelope(e.get("payload"))
-                and e["payload"]["subject_ref"] == ref)
+    subject_events = [e for e in events
+                      if _is_envelope(e.get("payload"))
+                      and e["payload"]["subject_ref"] == ref]
+    count = len(subject_events)
     if count == 0:
         raise ValueError(
             "no encrypted events for this subject — nothing to shred; "
             "plaintext events are not erasable this way")
+    # (2b) Legal holds gate erasure (backlog 58): an active hold
+    # covering any of the subject's events refuses the erasure, and
+    # the refusal names the hold.
+    from . import holds as holds_mod
+    blocking = holds_mod.holds_covering(events, subject_events)
+    if blocking:
+        hold = blocking[0]
+        raise ValueError(
+            f"refusing to erase: legal hold {hold['payload']['matter']!r} "
+            f"(placed by {hold['payload']['by']}, seq {hold['seq']}) "
+            f"covers this erasure; lift the hold first")
     # (3) The key must exist; fingerprint it before destroying it.
     keyring = load_keyring(keyring_path)
     key_bytes = _key_bytes(keyring, subject_id)
