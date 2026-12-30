@@ -72,6 +72,7 @@ from agenttrace import completeness as completeness_mod  # noqa: E402
 from agenttrace import costing as costing_mod  # noqa: E402
 from agenttrace import query as query_mod  # noqa: E402
 from agenttrace import replay as replay_mod  # noqa: E402
+from agenttrace import seams as seams_mod  # noqa: E402
 from agenttrace import store as store_mod  # noqa: E402
 from agenttrace import witness as witness_mod  # noqa: E402
 from agenttrace.schema import validate_event  # noqa: E402
@@ -865,7 +866,11 @@ def build_completeness_view(path: Path) -> dict:
     required capture event types from agenttrace.completeness
     (capture_run_started / capture_run_finished / capture_gap),
     with each run's state taken from assess_completeness itself --
-    NOT ATTESTED is a distinct state, never silently COMPLETE."""
+    NOT ATTESTED is a distinct state, never silently COMPLETE. The
+    payload also carries the seam assessment (backlog 62): every
+    run_continued joint re-checked, verdicts VERIFIED / BROKEN /
+    UNPROVEN / NONE, so a continued run's joints are as visible as
+    its capture state."""
     events = load_store_events(path)
     report = completeness_mod.assess_completeness(events)
     required = sorted(completeness_mod.COMPLETENESS_TYPES)
@@ -889,7 +894,8 @@ def build_completeness_view(path: Path) -> dict:
             "attested_runs": report["attested_runs"],
             "unattested_traces": report["unattested_traces"],
             "runs": rows,
-            "attested": [{**r} for r in report["runs"]]}
+            "attested": [{**r} for r in report["runs"]],
+            "seams": seams_mod.assess_seams(events)}
 
 
 # ---------------------------------------------------------------------
