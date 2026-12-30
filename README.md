@@ -32,7 +32,7 @@ Regulation is the tailwind, not the pitch: the pitch is that when a customer or 
 
 ## Production proof
 
-- **A full automated suite, green at every push** — including the Rust-verifier agreement test, 24 conformance vectors run in both Python and TypeScript, and an adversarial fuzz battery (below).
+- **A full automated suite, green at every push** — including the Rust-verifier agreement test, 40 conformance vectors run in both Python and TypeScript, and an adversarial fuzz battery (below).
 - **Running in production** on the maintainer's own agent swarm: a record that held **4,632 events** when last counted (2026-12-24), signed and anchored daily. Every anchor records a measured signer-isolation grade — honestly graded **co-located** for this same-user setup, in the anchor, under the signature.
 - **One anchor is published to the public Sigstore Rekor transparency log** (log index **4430772253**), with its RFC 6962 inclusion proof and the log-signed checkpoint both verified end to end — a witness nobody here controls. The entry also holds the maintainer's public signing key, so you can [check the key id](docs/SIGNER.md) without trusting this repo.
 - **A re-signed forgery is refused.** Rewrite a record, rebuild every hash, re-sign every anchor with a new key: the files agree with each other, and only `--require-key` catches it, as `Signer MISMATCH`. That exact attack ships as a [conformance vector](conformance/README.md).
@@ -99,7 +99,7 @@ From a checkout, for development:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest        # 1185 tests (with cargo on PATH, the Rust agreement test runs too)
+.venv/bin/python -m pytest        # 1189 tests (with cargo on PATH, the Rust agreement test runs too)
 
 # store operations over the bundled producer samples:
 .venv/bin/python -m agenttrace.cli ingest --store /tmp/demo.jsonl \

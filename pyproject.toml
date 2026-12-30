@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agenttrace"
+name = "agenttrace-evidence"
 version = "0.1.0"
 description = "AgentTrace: one tamper-evident, hash-chained record of every agent run, decision, and tool call across the fleet -- keyed by one trace ID that follows the work across agents and repos."
 readme = "README.md"

@@ -22,6 +22,7 @@ import hashlib
 import sys
 from pathlib import Path
 
+from . import __version__
 from . import config as config_mod
 from . import ingest as ingest_mod
 from . import integrate as integrate_mod
@@ -1312,6 +1313,8 @@ def main(argv: list[str] | None = None) -> int:
     if not argv:
         return print_home()
     parser = FriendlyParser(prog="agenttrace", description=__doc__)
+    parser.add_argument("--version", action="version",
+                        version=f"agenttrace {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("ingest", help="ingest producer artifacts into a store")

@@ -35,6 +35,15 @@ Conventions used below:
 A typo'd command gets a suggestion instead of only usage text:
 `Did you mean agenttrace verify?`
 
+## Global flags
+
+```bash
+agenttrace --version
+```
+
+Prints `agenttrace <version>` and exits 0 — the first thing install
+checks and asset inventories run.
+
 ## Bare invocation — the home screen
 
 ```bash
@@ -202,6 +211,7 @@ store now holds 122 events; chain ok=True
 
 ```bash
 agenttrace verify [--store PATH] [--anchors PATH] [--witness PATH]
+                  [--prior-store PATH]
 ```
 
 Recomputes every hash in the store. With `--anchors` (or a saved
@@ -251,7 +261,16 @@ COMPLETE and NOT ATTESTED exit 0 (a legacy record with no
 attestations verifies exactly as before — NOT ATTESTED is a
 statement about the record, not a pass and not a failure);
 INCOMPLETE exits 3, so a chain can be intact but incomplete and
-automation can tell that from tampering. When the store's latest
+automation can tell that from tampering.
+
+`verify` also prints a third verdict — **seams**: whether a run
+that continued across segments (framework handoff, queue,
+subprocess, human pause) provably continues the same record.
+Each `run_continued` joint is re-checked against the segment it
+continues; `--prior-store PATH` supplies the earlier segment's
+store so a cross-store joint can be checked instead of reported
+UNPROVEN. BROKEN and UNPROVEN exit 3, the incomplete-capture
+class. Spec: docs/FORMAT.md §14. When the store's latest
 anchor carries a signer-isolation grade, `verify` also prints it —
 as a recorded measurement of the signing environment, not a
 verdict on the record (see `anchor --signer-isolation`).
@@ -601,6 +620,22 @@ for a GDPR-style erasure file, with an operator/DPO signature
 line. A record with no receipts reports NO ERASURES RECORDED —
 a plain statement, never a pass. Exit 0 = VERIFIED or NO
 ERASURES RECORDED, 1 = any receipt FAILED or UNCONFIRMABLE.
+
+## hold — legal hold over a store or run range
+
+```bash
+agenttrace hold place --store PATH --matter REF --by NAME
+                      [--trace-id ID] [--seq-from N] [--seq-to N]
+agenttrace hold lift  --store PATH --hold-seq N --by NAME [--reason TEXT]
+agenttrace hold list  --store PATH
+```
+
+A legal hold overrides retention and erasure over its scope (a
+whole store, one trace, or a seq range): placing and lifting are
+themselves chained events (`legal_hold_placed` /
+`legal_hold_lifted`, carrying who, when, and the matter
+reference), and `erase` over a held range refuses, naming the
+hold. Spec: docs/FORMAT.md §11.
 
 ## replay-verdict — re-derive a trace's decisions
 

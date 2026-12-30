@@ -108,14 +108,19 @@ Two honest limits:
 - Pattern-based scrubbing catches classic shapes and misses novel
   ones — spaced-out digits, encoded secrets, values split across
   fields. It makes leaks visible and rare, not impossible.
-- There is **no erasure tooling**. The store is append-only: deleting
-  or editing a stored event is exactly what the chain detects. If a
-  secret or personal data does land in a payload, this build has no
-  "redact after the fact" operation — your options are to retire the
-  store (see question 2) under a final signed anchor. If your
-  deployment has hard erasure duties, decide what may enter payloads
-  *before* capture, and lean on redaction as the second line, not the
-  first. This software does not by itself make a record GDPR-compliant.
+- Erasure after the fact exists, and it is crypto-shredding, not
+  editing. Events captured for a subject are sealed under a
+  per-subject key; `agenttrace erase shred` destroys that key, so
+  the payloads become permanently unreadable while the
+  chain — hashes, order, anchors — still verifies end to end. The
+  erasure itself is a chained event, and the erasure report
+  re-proves it independently; an erasure certificate enumerates
+  every copy class of the record and its disposition (see
+  docs/FORMAT.md §13). What erasure cannot do is rewrite a payload
+  that was captured in plaintext: decide what may enter payloads
+  *before* capture, and lean on redaction as the second line, not
+  the first. This software does not by itself make a record
+  GDPR-compliant.
 
 ## 7. What is the performance overhead?
 
