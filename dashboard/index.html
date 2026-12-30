@@ -330,6 +330,68 @@
   .mx-yes{color:var(--ok);font-weight:700;text-align:center}
   .mx-no{color:var(--bad);text-align:center}
   .mx-gap{color:var(--dim);text-align:center}
+  /* slice 5: trace waterfall + session-context review */
+  .wf-chart{overflow-x:auto}
+  .wf-grid{min-width:720px}
+  .wf-axis{position:relative;height:15px;margin-left:258px;font-size:9.5px;color:var(--faint)}
+  .wf-tick{position:absolute;transform:translateX(-50%);white-space:nowrap}
+  .wf-tick:first-child{transform:none}
+  .wf-seg{display:flex;gap:12px;align-items:baseline;background:var(--panel2);
+    border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+    padding:3px 8px;margin-top:6px}
+  .wf-seg-lab{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--ink)}
+  .wf-seg-meta{font-size:10.5px;color:var(--faint)}
+  .wf-row{display:flex;align-items:center;height:19px;border-bottom:1px solid var(--panel)}
+  .wf-row:hover{background:#12161d}
+  .wf-lab{width:250px;flex:none;font-size:11px;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis;padding-right:8px}
+  .wf-lab .sq{color:var(--faint);min-width:34px;display:inline-block}
+  .wf-lab .src{color:var(--amber)}
+  .wf-lab .tp{color:var(--blue)}
+  .wf-lab .ab{font-size:8.5px;font-weight:700;letter-spacing:.08em;padding:0 4px;
+    border:1px solid;white-space:nowrap}
+  .wf-lab .ab.block,.wf-lab .ab.failed-check{color:var(--bad);border-color:var(--bad)}
+  .wf-lab .ab.rollback{color:var(--orange);border-color:var(--orange)}
+  .wf-lab .ab.cost{color:var(--teal);border-color:var(--teal)}
+  .wf-lab .ab.silent-failure{color:var(--purple);border-color:var(--purple)}
+  .wf-track{position:relative;flex:1;height:100%}
+  .wf-bar{position:absolute;top:3px;height:12px;min-width:3px;border-radius:1px;
+    background:var(--blue);opacity:.6;cursor:pointer;border:none;padding:0}
+  .wf-bar:hover{opacity:1}
+  .wf-bar.dec{background:#8a6a24;opacity:.9}
+  .wf-bar.anom-block,.wf-bar.anom-failed-check{background:var(--bad);opacity:.9}
+  .wf-bar.anom-rollback{background:var(--orange);opacity:.9}
+  .wf-bar.anom-cost{background:var(--teal);opacity:.9}
+  .wf-bar.anom-silent-failure{background:var(--purple);opacity:.9}
+  .wf-bar.sel{outline:2px solid var(--amber);outline-offset:1px;opacity:1}
+  #wf-detail .dh{font-size:12.5px;color:var(--ink)}
+  #wf-detail .dh .hv-ok{color:var(--ok)} #wf-detail .dh .hv-bad{color:var(--bad);font-weight:700}
+  #wf-detail .dsub{color:var(--faint);font-size:11px;margin:2px 0 8px}
+  #wf-detail pre{background:var(--panel);border:1px solid var(--line);padding:9px 11px;
+    font-size:11.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+  .rv-banner{border:1px solid var(--amber);background:#171307;color:#e9d9b8;
+    padding:9px 12px;font-size:12px;margin-bottom:12px;line-height:1.5}
+  .rv-banner .h{color:var(--amber);letter-spacing:.14em;font-size:11px;font-weight:700}
+  .rv-row{display:flex;gap:10px;padding:5px 6px;font-size:12px;align-items:baseline;
+    cursor:pointer;border-bottom:1px solid var(--panel);white-space:nowrap;overflow:hidden}
+  .rv-row:hover{background:#12161d}
+  .rv-row.sel{background:#171c26;box-shadow:inset 2px 0 0 var(--amber)}
+  .rv-chip{font-size:9px;font-weight:700;letter-spacing:.1em;padding:0 6px;
+    border:1px solid;white-space:nowrap}
+  .rv-chip.pending{color:var(--amber);border-color:var(--amber)}
+  .rv-chip.rejected,.rv-chip.block{color:var(--bad);border-color:var(--bad)}
+  .rv-chip.rollback{color:var(--orange);border-color:var(--orange)}
+  .rv-row .sq{color:var(--faint)} .rv-row .src{color:var(--amber)}
+  .rv-row .ti{color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+  .rv-row .tr{color:var(--faint);font-size:11px}
+  .step-row.item{background:#171307;box-shadow:inset 2px 0 0 var(--amber)}
+  .step-row.item .tp{color:var(--amber);font-weight:700}
+  #rv-detail .dh{font-size:12.5px;color:var(--ink)}
+  #rv-detail .dsub{color:var(--faint);font-size:11px;margin:2px 0 8px}
+  #rv-detail pre{background:var(--panel);border:1px solid var(--line);padding:9px 11px;
+    font-size:11.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+  .rv-changed{border:1px solid var(--bad);background:#2a0f0e;color:#f0b6b2;
+    padding:8px 11px;font-size:12px;margin:8px 0}
 </style>
 </head>
 <body>
@@ -347,6 +409,8 @@
   <button id="nav-topology" type="button">TOPOLOGY — FLEET GRAPH</button>
   <button id="nav-replay" type="button">REPLAY</button>
   <button id="nav-explore" type="button">EXPLORE</button>
+  <button id="nav-waterfall" type="button">WATERFALL</button>
+  <button id="nav-review" type="button">REVIEW</button>
   <button id="nav-integrity" type="button">INTEGRITY</button>
   <button id="nav-completeness" type="button">COMPLETENESS</button>
   <span class="where" id="nav-agent"></span>
@@ -635,6 +699,46 @@
     </div>
     <div class="inc-note">Integrity is not completeness: the chain proves no recorded event was altered; it cannot prove every event that happened was recorded. NOT ATTESTED is a distinct state — no capture markers in the record — never a silent pass.</div>
     <div id="cp-problems"></div>
+  </section>
+</div>
+
+<div id="view-waterfall" style="display:none">
+  <h1 style="font-size:19px;margin:0 0 2px;color:#eceff3">TRACE WATERFALL <span style="font-size:11px;color:var(--faint);font-weight:400">— one trace as a Gantt: every event a bar, placed by its stored timestamp</span></h1>
+  <div class="inc-meta" id="wf-meta">—</div>
+  <section class="inc-block">
+    <div class="inc-controls">
+      <label>TRACE <select id="wf-trace"></select></label>
+      <button id="wf-go" type="button">LOAD</button>
+    </div>
+    <div class="legend">
+      <span><i style="border-color:var(--blue)"></i>event</span>
+      <span><i style="border-color:#8a6a24"></i>decision record</span>
+      <span><i style="border-color:var(--bad)"></i>block / failed check</span>
+      <span><i style="border-color:var(--orange)"></i>rollback</span>
+      <span><i style="border-color:var(--purple)"></i>silent failure</span>
+      <span><i style="border-color:var(--teal)"></i>cost-bearing step</span>
+    </div>
+    <div class="inc-note" id="wf-notes"></div>
+  </section>
+  <section class="inc-block">
+    <div class="wf-chart"><div class="wf-grid" id="wf-chart"><div class="empty-note">—</div></div></div>
+    <div class="inc-note">Click a bar for its payload. Rows stay in store order; indentation is OTel span parentage where the record carries it.</div>
+  </section>
+  <section class="inc-block" id="wf-detail-sec" style="display:none">
+    <div id="wf-detail"></div>
+  </section>
+</div>
+
+<div id="view-review" style="display:none">
+  <h1 style="font-size:19px;margin:0 0 2px;color:#eceff3">REVIEW <span style="font-size:11px;color:var(--faint);font-weight:400">— pending approvals &amp; incidents, each with its full session context</span></h1>
+  <div class="inc-meta" id="rv-meta">—</div>
+  <div class="rv-banner"><span class="h">DISPLAY ONLY — </span>this console cannot approve, reject, or alter anything: the server refuses every write, by design. Approvals are recorded at the producer and appear here once chained. What this view gives a decision is its context — the whole session around the item, never the item alone.</div>
+  <section class="inc-block">
+    <h2>QUEUE <span class="sub" id="rv-count"></span></h2>
+    <div id="rv-list"><div class="empty-note">—</div></div>
+  </section>
+  <section class="inc-block" id="rv-detail-sec" style="display:none">
+    <div id="rv-detail"></div>
   </section>
 </div>
 
@@ -2022,21 +2126,263 @@ async function loadCompleteness(){
   $("cp-problems").innerHTML = probs.join("");
 }
 
+/* ---- slice 5: waterfall + review ---- */
+let wfData = null, wfSel = -1;
+
+function fmtDur(s){
+  if (s == null) return "—";
+  if (s >= 60) return (s / 60).toFixed(2) + " min";
+  if (s >= 1) return s.toFixed(2) + "s";
+  if (s > 0) return (s * 1000).toFixed(s >= 0.01 ? 0 : 1) + "ms";
+  return "0ms";
+}
+
+function wfHash(params){
+  const q = new URLSearchParams();
+  if (params.trace) q.set("trace", params.trace);
+  const s = q.toString();
+  return "#/waterfall" + (s ? "?" + s : "");
+}
+
+async function loadWaterfall(params){
+  const q = new URLSearchParams();
+  if (params.trace) q.set("trace", params.trace);
+  let data;
+  try {
+    const r = await fetch("/api/waterfall?" + q.toString(), {cache:"no-store"});
+    if (!r.ok){ $("wf-meta").textContent = "No such trace in this store."; wfData = null; return; }
+    data = await r.json();
+  } catch(e){ $("livetxt").textContent = "SERVER UNREACHABLE"; $("live").className = "live"; return; }
+  wfData = data;
+  wfSel = -1;
+  $("wf-trace").innerHTML = data.traces.map(t =>
+    '<option value="' + esc(t) + '"' + (t === data.trace_id ? " selected" : "") + '>' + esc(t) + '</option>').join("");
+  renderWaterfall();
+}
+
+function renderWaterfall(){
+  const d = wfData;
+  if (!d) return;
+  $("wf-meta").textContent = "trace " + d.trace_id + " · " + d.bars.length + " events · "
+    + (d.timing === "timestamps" ? "time axis · span " + fmtDur(d.span)
+                                 : "sequence axis — widths are not durations");
+  $("wf-notes").innerHTML = d.notes.map(n => esc(n)).join("<br>");
+  const pct = v => (d.span > 0 ? (v / d.span * 100) : 0);
+  let h = '<div class="wf-axis">'
+    + [0, .25, .5, .75, 1].map(f => {
+        const v = d.span * f;
+        const shift = f === 0 ? "" : f === 1 ? "transform:translateX(-100%);" : "";
+        return '<span class="wf-tick" style="left:' + pct(v) + '%;' + shift + '">'
+          + (d.timing === "timestamps" ? fmtDur(v) : "event " + Math.round(v)) + '</span>';
+      }).join("") + '</div>';
+  let curSeg = -1;
+  d.bars.forEach((b, i) => {
+    if (b.segment !== curSeg){
+      curSeg = b.segment;
+      const sg = d.segments[curSeg];
+      h += '<div class="wf-seg"><span class="wf-seg-lab">' + esc(sg.label) + '</span>'
+        + '<span class="wf-seg-meta">#' + sg.from_seq + "–#" + sg.to_seq + " · " + sg.events + " events"
+        + (sg.recorded_duration_s != null ? " · recorded run duration " + fmtDur(sg.recorded_duration_s) : "")
+        + '</span></div>';
+    }
+    let cls = "wf-bar";
+    if (b.anomaly) cls += " anom-" + b.anomaly;
+    else if (b.decision) cls += " dec";
+    if (i === wfSel) cls += " sel";
+    h += '<div class="wf-row">'
+      + '<div class="wf-lab" style="padding-left:' + (8 + b.depth * 14) + 'px">'
+      + '<span class="sq">#' + b.seq + '</span><span class="src">' + esc(b.source) + '</span> '
+      + '<span class="tp">' + esc(b.type) + '</span>'
+      + (b.anomaly ? ' <span class="ab ' + esc(b.anomaly) + '">' + ANOM_LABEL[b.anomaly] + '</span>' : '')
+      + '</div>'
+      + '<div class="wf-track"><button type="button" class="' + cls + '" data-i="' + i
+      + '" style="left:' + pct(b.start) + '%;width:' + pct(b.width) + '%" title="#' + b.seq
+      + ' · ' + esc(b.source) + ' · ' + esc(b.type)
+      + (b.anomaly ? ' · ' + ANOM_LABEL[b.anomaly] : '') + '"></button></div></div>';
+  });
+  $("wf-chart").innerHTML = h;
+  Array.prototype.forEach.call(document.querySelectorAll(".wf-bar"), bar => {
+    bar.addEventListener("click", () => selectWfBar(Number(bar.getAttribute("data-i"))));
+  });
+  renderWfDetail();
+}
+
+function selectWfBar(i){
+  wfSel = i;
+  renderWaterfall();
+  const sel = document.querySelector(".wf-bar.sel");
+  if (sel) sel.scrollIntoView({block:"nearest"});
+}
+
+function renderWfDetail(){
+  const d = wfData, sec = $("wf-detail-sec");
+  if (!d || wfSel < 0){ sec.style.display = "none"; return; }
+  const b = d.bars[wfSel];
+  sec.style.display = "";
+  const basis = b.basis === "duration"
+      ? "width = the event's own recorded duration (" + fmtDur(b.duration_s) + ")"
+    : b.basis === "next"
+      ? "width = interval to the next event (" + fmtDur(b.width) + ")"
+    : b.basis === "point"
+      ? "point marker — no duration recorded (last event, or a timestamp shared with the next event)"
+      : "sequence layout — width is not a duration";
+  $("wf-detail").innerHTML =
+    '<div class="dh">#' + b.seq + ' · ' + esc(b.type) + ' · ' + esc(b.source)
+    + (b.anomaly ? ' · <span class="ab ' + esc(b.anomaly) + '" style="font-size:9px;font-weight:700;letter-spacing:.1em;padding:0 5px;border:1px solid">' + ANOM_LABEL[b.anomaly] + '</span>' : '')
+    + ' · <span class="' + (b.verified ? "hv-ok" : "hv-bad") + '">'
+    + (b.verified ? "✓ hash consistency" : "✗ HASH CONSISTENCY FAILED") + '</span></div>'
+    + '<div class="dsub">' + hhmmss(b.ts) + ' · ' + esc(b.agent) + ' · kind ' + esc(b.kind)
+    + ' · bar: ' + basis
+    + (b.summary ? ' · ' + esc(b.summary) : '') + '</div>'
+    + '<h2>PAYLOAD</h2><pre>' + esc(JSON.stringify(b.payload, null, 2)) + '</pre>';
+}
+
+$("wf-go").addEventListener("click", () => {
+  location.hash = wfHash({trace: $("wf-trace").value});
+});
+
+let rvData = null, rvItemData = null, rvStepIdx = -1;
+
+async function loadReview(){
+  let data;
+  try {
+    const r = await fetch("/api/review", {cache:"no-store"});
+    if (!r.ok) return;
+    data = await r.json();
+  } catch(e){ $("livetxt").textContent = "SERVER UNREACHABLE"; $("live").className = "live"; return; }
+  rvData = data;
+  renderReviewList();
+}
+
+function renderReviewList(){
+  const d = rvData;
+  if (!d) return;
+  const c = d.counts;
+  $("rv-meta").textContent = c.items
+    ? c.items + " item(s) · " + c.pending + " pending · " + c.rejected + " rejected · " + c.incidents + " incident(s)"
+    : "queue empty — the check behind that: " + c.gated + " gated action(s) (" + c.approved
+      + " bound-approved) · " + c.traces + " trace(s) · " + c.events + " events scanned";
+  $("rv-count").textContent = "— every item opens onto its whole trace";
+  $("rv-list").innerHTML = d.items.length ? d.items.map(it =>
+    '<div class="rv-row' + (rvItemData && rvItemData.item.seq === it.seq ? " sel" : "")
+    + '" data-seq="' + it.seq + '">'
+    + '<span class="rv-chip ' + esc(it.status) + '">' + esc(it.status).toUpperCase() + '</span>'
+    + '<span class="sq">#' + it.seq + '</span>'
+    + '<span class="src">' + esc(it.source) + '</span>'
+    + '<span class="ti">' + esc(it.title) + '</span>'
+    + (it.changed_after_approval ? '<span class="rv-chip rejected">CHANGED AFTER APPROVAL</span>' : '')
+    + '<span class="tr">' + esc(trunc(it.trace_id, 30)) + ' · ' + hhmmss(it.ts) + '</span></div>'
+  ).join("") : '<div class="empty-note">Nothing awaiting review in this store — no pending approvals, no rejected actions, no blocks, no rollbacks.</div>';
+  Array.prototype.forEach.call(document.querySelectorAll("#rv-list .rv-row"), row => {
+    row.addEventListener("click", () => loadReviewItem(Number(row.getAttribute("data-seq"))));
+  });
+}
+
+async function loadReviewItem(seq){
+  let data;
+  try {
+    const r = await fetch("/api/review-item?seq=" + seq, {cache:"no-store"});
+    if (!r.ok) return;
+    data = await r.json();
+  } catch(e){ return; }
+  rvItemData = data;
+  rvStepIdx = data.steps.findIndex(s => s.is_item);
+  renderReviewList();
+  renderReviewItem();
+}
+
+function rvDiffHtml(cur, steps){
+  if (cur.diff === null) return '<div class="ln" style="color:var(--dim)">First step in the trace — no previous step to diff against.</div>';
+  if (!cur.diff.length) return '<div class="ln" style="color:var(--dim)">Payload identical to the previous step.</div>';
+  return '<table class="diff-t">' + cur.diff.map(x =>
+    '<tr><td class="k">' + esc(x.key) + '</td><td class="chg ' + esc(x.change) + '">' + esc(x.change).toUpperCase() + '</td>'
+    + '<td class="bv">' + (x.before === null ? "—" : esc(x.before)) + '</td><td>→</td>'
+    + '<td>' + (x.after === null ? "—" : esc(x.after)) + '</td></tr>').join("") + '</table>';
+}
+
+function renderReviewItem(){
+  const d = rvItemData, sec = $("rv-detail-sec");
+  if (!d){ sec.style.display = "none"; return; }
+  sec.style.display = "";
+  const it = d.item;
+  const cur = d.steps[rvStepIdx] || d.steps.find(s => s.is_item);
+  let head =
+    '<div class="dh">#' + it.seq + ' · ' + esc(it.title)
+    + ' · <span class="rv-chip ' + esc(it.status) + '">' + esc(it.status).toUpperCase() + '</span>'
+    + ' · <span class="' + (cur && cur.verified ? "hv-ok" : "hv-bad") + '" style="color:' + (cur && cur.verified ? "var(--ok)" : "var(--bad)") + '">'
+    + (cur && cur.verified ? "✓ hash consistency" : "✗ HASH CONSISTENCY FAILED") + '</span></div>'
+    + '<div class="dsub">' + hhmmss(it.ts) + ' · ' + esc(it.source) + ' · ' + esc(it.agent)
+    + ' · trace ' + esc(it.trace_id) + ' · ' + d.steps.length + ' events in the session</div>';
+  if (it.kind === "approval"){
+    head += (it.changed_after_approval
+      ? '<div class="rv-changed">An approval exists in this trace for this action type, bound to a DIFFERENT payload — the action as stored was changed after approval, or was never the action approved. Its hash is below; no approval in the record matches it.</div>' : '')
+      + '<h2>THE ACTION — THE EXACT PAYLOAD AN APPROVAL MUST BIND</h2>'
+      + '<div class="dsub">sha-256 of the action payload: <b>' + esc(it.action_hash) + '</b> — an approval counts only when a human_approval event in this trace carries this hash with decision “approved”.</div>'
+      + '<pre>' + esc(JSON.stringify(it.action, null, 2)) + '</pre>'
+      + '<h2 style="margin-top:10px">APPROVALS IN THIS TRACE</h2>'
+      + (it.approvals && it.approvals.length ? it.approvals.map(a =>
+          '<div class="cmp-row"><span class="k">' + esc(a.decision || "?").toUpperCase() + '</span>'
+          + '<span class="d">#' + a.seq + ' · ' + esc(a.approver || "—") + ' · hash ' + esc(String(a.action_hash || "").slice(0, 16)) + '…'
+          + (a.bound ? ' · bound to this action' : ' · bound to a different payload') + '</span></div>').join("")
+        : '<div class="ln" style="color:var(--dim)">No human_approval events in this trace.</div>');
+  } else {
+    head += '<h2>THE INCIDENT</h2>'
+      + '<div class="ln" style="color:var(--dim)">' + esc(it.summary) + '</div>'
+      + (it.window ? '<div class="dsub">causal window: seq #' + it.window.from_seq + "–#" + it.window.to_seq + '</div>' : '');
+  }
+  head += '<h2 style="margin-top:10px">STATE — BEFORE / AFTER THE ITEM <span class="sub">— TraceReplay reconstruction</span></h2>'
+    + '<div class="inc-states">' + stateBox("BEFORE #" + it.seq, d.state_before)
+    + stateBox("AFTER #" + it.seq, d.state_after) + '</div>'
+    + '<h2 style="margin-top:10px">THE FULL SESSION <span class="sub">— the whole trace, item highlighted · click a step for its payload</span></h2>'
+    + '<div class="inc-cols"><div id="rv-steps">'
+    + d.steps.map((s, i) =>
+        '<div class="step-row' + (s.is_item ? " item" : "") + (i === rvStepIdx ? " sel" : "") + '" data-i="' + i + '">'
+        + '<span class="sq">#' + s.seq + '</span>'
+        + '<span class="hv ' + (s.verified ? "ok" : "bad") + '">' + (s.verified ? "✓" : "✗") + '</span>'
+        + '<span class="src">' + esc(s.source) + '</span>'
+        + '<span class="tp">' + esc(s.type) + '</span>'
+        + (s.anomaly ? '<span class="ab ' + esc(s.anomaly) + '">' + ANOM_LABEL[s.anomaly] + '</span>' : '')
+        + '<span class="sm">' + esc(s.summary || s.kind) + '</span></div>').join("")
+    + '</div><div id="rv-step-detail"></div></div>';
+  $("rv-detail").innerHTML = head;
+  Array.prototype.forEach.call(document.querySelectorAll("#rv-steps .step-row"), row => {
+    row.addEventListener("click", () => {
+      rvStepIdx = Number(row.getAttribute("data-i"));
+      renderReviewItem();
+    });
+  });
+  const sel = document.querySelector("#rv-steps .step-row.sel");
+  if (sel) sel.scrollIntoView({block:"nearest"});
+  const sd = $("rv-step-detail");
+  if (cur && sd){
+    sd.innerHTML =
+      '<div class="dh">#' + cur.seq + ' · ' + esc(cur.type) + ' · ' + esc(cur.source)
+      + (cur.is_item ? ' · <span style="color:var(--amber);font-weight:700">THE ITEM</span>' : '') + '</div>'
+      + '<div class="dsub">' + hhmmss(cur.ts) + ' · ' + esc(cur.agent) + ' · kind ' + esc(cur.kind)
+      + (cur.summary ? ' · ' + esc(cur.summary) : '') + '</div>'
+      + '<h2>PAYLOAD</h2><pre>' + esc(JSON.stringify(cur.payload, null, 2)) + '</pre>'
+      + '<h2 style="margin-top:10px">DIFF VS PREVIOUS STEP</h2>' + rvDiffHtml(cur, d.steps);
+  }
+}
+
 /* ---- routing + polling ---- */
 let currentView = "overview";
 
 function showView(name){
   currentView = name;
-  ["overview", "topology", "agent", "replay", "explore", "integrity", "completeness"].forEach(v => {
+  ["overview", "topology", "agent", "replay", "explore", "waterfall", "review", "integrity", "completeness"].forEach(v => {
     $("view-" + v).style.display = v === name ? "" : "none";
   });
   $("nav-overview").className = name === "overview" ? "on" : "";
   $("nav-topology").className = name === "topology" ? "on" : "";
   $("nav-replay").className = name === "replay" ? "on" : "";
   $("nav-explore").className = name === "explore" ? "on" : "";
+  $("nav-waterfall").className = name === "waterfall" ? "on" : "";
+  $("nav-review").className = name === "review" ? "on" : "";
   $("nav-integrity").className = name === "integrity" ? "on" : "";
   $("nav-completeness").className = name === "completeness" ? "on" : "";
   if (name === "explore") loadExplore();
+  else if (name === "review") loadReview();
   else if (name === "integrity") loadIntegrity();
   else if (name === "completeness") loadCompleteness();
   $("nav-agent").textContent = name === "agent" && agSource ? "AGENT — " + agSource : "";
@@ -2048,6 +2394,7 @@ function route(){
   const h = location.hash || "#/";
   const m = h.match(/^#\/agent\/(.+)$/);
   const rm = h.match(/^#\/replay(?:\?(.*))?$/);
+  const wm = h.match(/^#\/waterfall(?:\?(.*))?$/);
   if (m){
     const src = decodeURIComponent(m[1]);
     if (src !== agSource){ agSource = src; resetAgFilters(); }
@@ -2057,7 +2404,12 @@ function route(){
     showView("replay");
     loadReplay({trace: p.get("trace"), from: p.get("from"), to: p.get("to"),
                 source: p.get("source"), run: p.get("run") === "1"});
-  } else if (h === "#/topology") showView("topology");
+  } else if (wm){
+    const p = new URLSearchParams(wm[1] || "");
+    showView("waterfall");
+    loadWaterfall({trace: p.get("trace")});
+  } else if (h === "#/review") showView("review");
+  else if (h === "#/topology") showView("topology");
   else if (h === "#/explore") showView("explore");
   else if (h === "#/integrity") showView("integrity");
   else if (h === "#/completeness") showView("completeness");
@@ -2076,6 +2428,8 @@ $("nav-overview").addEventListener("click", () => { location.hash = "#/"; });
 $("nav-topology").addEventListener("click", () => { location.hash = "#/topology"; });
 $("nav-replay").addEventListener("click", () => { location.hash = "#/replay"; });
 $("nav-explore").addEventListener("click", () => { location.hash = "#/explore"; });
+$("nav-waterfall").addEventListener("click", () => { location.hash = "#/waterfall"; });
+$("nav-review").addEventListener("click", () => { location.hash = "#/review"; });
 $("nav-integrity").addEventListener("click", () => { location.hash = "#/integrity"; });
 $("nav-completeness").addEventListener("click", () => { location.hash = "#/completeness"; });
 $("ag-back").addEventListener("click", () => { location.hash = "#/"; });

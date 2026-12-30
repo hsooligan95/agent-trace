@@ -32,6 +32,17 @@ plainly; it never fabricates a config. Proposing a change is a
 client-side patch download generated in the browser -- the server
 never receives, stores, or applies it.
 
+Slice 5 adds the two Datadog/Splunk-shaped views the gap scan found
+missing: a trace waterfall (/api/waterfall -- one trace as a Gantt,
+bars placed by stored timestamps or, where timestamps cannot carry
+an axis, in sequence order with the substitution stated, never
+silently) and a session-context review queue (/api/review +
+/api/review-item -- pending approvals and incidents, each opening
+onto its whole trace with TraceReplay state before/after). Review
+is display only, like everything here: it shows the context a
+decision needs; it cannot take the decision. The 405 rejection
+below is the enforcement, and the view says so on its face.
+
 Usage:
     python -m dashboard.server --store drill/output/<trace>/store.jsonl
     python -m dashboard.server --store /path/to/any-store.jsonl --port 8765
@@ -46,6 +57,7 @@ import os
 import re
 import time
 from collections import Counter
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -55,6 +67,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agenttrace import anchor as anchor_mod  # noqa: E402
+from agenttrace import approvals as approvals_mod  # noqa: E402
 from agenttrace import completeness as completeness_mod  # noqa: E402
 from agenttrace import costing as costing_mod  # noqa: E402
 from agenttrace import query as query_mod  # noqa: E402
@@ -879,6 +892,390 @@ def build_completeness_view(path: Path) -> dict:
             "attested": [{**r} for r in report["runs"]]}
 
 
+# ---------------------------------------------------------------------
+# Slice 5: trace waterfall + session-context review queue. Same
+# pattern as every slice above -- query-layer derivations over the
+# store, GET-only, no server state. The waterfall never invents a
+# duration: a bar's width is the event's own recorded duration, the
+# interval to the next event, or -- when timestamps cannot carry an
+# axis at all -- an equal sequence slot, with the substitution
+# stated in the payload's notes. The review queue is display only:
+# it assembles the context around a pending approval or an incident;
+# the decision itself is taken at the producer, never here.
+# ---------------------------------------------------------------------
+
+
+def _parse_ts(ts) -> float | None:
+    """Epoch seconds for a stored ISO ts, or None when unparseable."""
+    if not isinstance(ts, str):
+        return None
+    try:
+        return datetime.fromisoformat(ts).timestamp()
+    except ValueError:
+        return None
+
+
+def _own_duration_s(event: dict) -> float | None:
+    """The event's OWN recorded duration in seconds, where a
+    producer wrote one -- a top-level duration field, or the OTel
+    latency attribute agent-ledger spans carry. run_finished's
+    duration_s is the RUN's duration (agenttrace/run.py), not the
+    event's, so it is deliberately not read here; waterfall
+    segments surface it as the segment's recorded duration."""
+    p = event.get("payload") or {}
+    if event["type"] != "run_finished":
+        v = p.get("duration_s")
+        if isinstance(v, (int, float)) and not isinstance(v, bool) \
+                and v >= 0:
+            return float(v)
+        for key in ("duration_ms", "elapsed_ms", "latency_ms"):
+            v = p.get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) \
+                    and v >= 0:
+                return float(v) / 1000.0
+    attrs = p.get("attributes") or {}
+    if isinstance(attrs, dict):
+        for key in ("agentledger.latency_ms", "latency_ms",
+                    "duration_ms"):
+            v = attrs.get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) \
+                    and v >= 0:
+                return float(v) / 1000.0
+    return None
+
+
+def _waterfall_segments(mine: list[dict]) -> tuple[list[dict], list[int]]:
+    """Group a trace's events (store order) into run segments.
+
+    A run_started opens a segment for its source and the matching
+    run_finished closes it; events outside any open run form loose
+    stretches between them. Returns (segments, per-event segment
+    index). No pair in the trace -> one loose segment: grouping is
+    only ever what the record itself delimits."""
+    segments: list[dict] = []
+    assignment: list[int] = []
+    open_by_source: dict[str, int] = {}
+    loose: int | None = None
+
+    def _new(kind: str, source: str | None, e: dict) -> int:
+        segments.append({
+            "kind": kind, "source": source, "sources": [],
+            "from_seq": e["seq"], "to_seq": e["seq"], "events": 0,
+            "recorded_duration_s": None,
+        })
+        return len(segments) - 1
+
+    for e in mine:
+        if e["type"] == "run_started":
+            idx = _new("run", e["source"], e)
+            open_by_source[e["source"]] = idx
+            loose = None
+        elif e["type"] == "run_finished" \
+                and e["source"] in open_by_source:
+            idx = open_by_source.pop(e["source"])
+            dur = (e.get("payload") or {}).get("duration_s")
+            if isinstance(dur, (int, float)) \
+                    and not isinstance(dur, bool):
+                segments[idx]["recorded_duration_s"] = float(dur)
+            loose = None
+        elif e["source"] in open_by_source:
+            idx = open_by_source[e["source"]]
+        else:
+            if loose is None:
+                loose = _new("loose", None, e)
+            idx = loose
+        seg = segments[idx]
+        seg["to_seq"] = e["seq"]
+        seg["events"] += 1
+        if e["source"] not in seg["sources"]:
+            seg["sources"].append(e["source"])
+        assignment.append(idx)
+    for seg in segments:
+        seg["label"] = (f"{seg['source']} — run" if seg["kind"] == "run"
+                        else "outside a recorded run")
+    return segments, assignment
+
+
+def _span_depths(mine: list[dict]) -> list[int]:
+    """Nesting depth from OTel span parentage, where the trace
+    carries it: a ledger span whose parent_span_id names another
+    span in the same trace nests under it. Everything else is 0 --
+    depth is read off the record, never assigned for looks."""
+    by_span: dict[str, int] = {}
+    for i, e in enumerate(mine):
+        sid = (e.get("payload") or {}).get("span_id")
+        if isinstance(sid, str) and sid:
+            by_span[sid] = i
+    depths = [0] * len(mine)
+
+    def depth(i: int, seen: frozenset) -> int:
+        if i in seen:
+            return 0
+        parent = (mine[i].get("payload") or {}).get("parent_span_id")
+        if isinstance(parent, str) and parent in by_span:
+            return depth(by_span[parent], seen | {i}) + 1
+        return 0
+
+    for i in range(len(mine)):
+        depths[i] = depth(i, frozenset())
+    return depths
+
+
+def build_waterfall(path: Path, trace_id: str | None = None) -> dict | None:
+    """Trace waterfall (the Datadog/Splunk Gantt): one trace's
+    events as bars on a time axis. A bar runs from its event's
+    stored ts to the next event's ts, unless the event records its
+    own duration, which wins. When any ts is unparseable, or the
+    trace's timestamps span no time at all, the axis falls back to
+    sequence order -- equal slots, widths explicitly NOT durations.
+    None for an unknown trace."""
+    events = load_store_events(path)
+    if not events:
+        return None
+    traces = sorted({e["trace_id"] for e in events})
+    trace_id = trace_id or events[-1]["trace_id"]
+    mine = query_mod.query_events(events, trace_id=trace_id)
+    if not mine:
+        return None
+    flags = chain_flags(events)
+    stamps = [_parse_ts(e["ts"]) for e in mine]
+    timed = all(t is not None for t in stamps) \
+        and max(stamps) > min(stamps)
+    segments, seg_of = _waterfall_segments(mine)
+    depths = _span_depths(mine)
+    notes: list[str] = []
+    bars = []
+    if timed:
+        t0 = min(stamps)
+        zero = dur_bars = 0
+        for i, e in enumerate(mine):
+            start = stamps[i] - t0
+            dur = _own_duration_s(e)
+            if dur is not None:
+                width, basis = dur, "duration"
+                dur_bars += 1
+            elif i + 1 < len(mine):
+                width = max(0.0, stamps[i + 1] - stamps[i])
+                basis = "next" if width > 0 else "point"
+            else:
+                width, basis = 0.0, "point"
+            if width == 0:
+                zero += 1
+            bars.append({
+                "seq": e["seq"], "ts": e["ts"], "source": e["source"],
+                "agent": e["agent"], "type": e["type"],
+                "kind": e["kind"],
+                "summary": query_mod.summarize_event(e),
+                "payload": e["payload"],
+                "verified": flags.get(e["seq"], False),
+                "anomaly": query_mod.anomaly_kind(e),
+                "decision": e["kind"] == "decision_record",
+                "depth": depths[i], "segment": seg_of[i],
+                "start": round(start, 6), "width": round(width, 6),
+                "basis": basis,
+                "duration_s": dur,
+            })
+        span = max(b["start"] + b["width"] for b in bars)
+        notes.append(
+            "Bars are placed by stored timestamps. A bar's width is "
+            "the event's own recorded duration where it carries one "
+            f"({dur_bars} here), otherwise the interval to the next "
+            "event.")
+        if zero:
+            notes.append(
+                f"{zero} bar(s) have zero width — consecutive events "
+                "share a timestamp, so their position is exact but "
+                "no duration is recorded between them.")
+        if any(stamps[i + 1] < stamps[i] for i in range(len(stamps) - 1)):
+            notes.append(
+                "Timestamps are not monotonic in store order in this "
+                "trace; bars are placed by timestamp, rows stay in "
+                "store order.")
+    else:
+        span = float(len(mine))
+        for i, e in enumerate(mine):
+            bars.append({
+                "seq": e["seq"], "ts": e["ts"], "source": e["source"],
+                "agent": e["agent"], "type": e["type"],
+                "kind": e["kind"],
+                "summary": query_mod.summarize_event(e),
+                "payload": e["payload"],
+                "verified": flags.get(e["seq"], False),
+                "anomaly": query_mod.anomaly_kind(e),
+                "decision": e["kind"] == "decision_record",
+                "depth": depths[i], "segment": seg_of[i],
+                "start": float(i), "width": 1.0, "basis": "sequence",
+                "duration_s": None,
+            })
+        notes.append(
+            "Timestamps in this trace are missing or span no time, "
+            "so bars are laid out in sequence order — widths are "
+            "NOT durations.")
+    anomalies: dict[str, int] = {}
+    for b in bars:
+        if b["anomaly"]:
+            anomalies[b["anomaly"]] = anomalies.get(b["anomaly"], 0) + 1
+    return {
+        "trace_id": trace_id,
+        "traces": traces,
+        "timing": "timestamps" if timed else "sequence",
+        "span": round(span, 6),
+        "segments": segments,
+        "bars": bars,
+        "anomalies": anomalies,
+        "notes": notes,
+        "first_unverified_seq": next(
+            (b["seq"] for b in bars if not b["verified"]), None),
+    }
+
+
+def _review_items(events: list[dict], full: bool = False) -> list[dict]:
+    """The review queue over the whole store: gated actions with no
+    bound approval (the #59 assessment, per item) and every trace's
+    incidents (blocks / rollbacks, the query layer's derivation).
+
+    An approved gated action is NOT an item -- it is counted, so the
+    queue's emptiness is a claim with its evidence attached. A bound
+    rejection makes the item "rejected", not pending; an approval in
+    the same trace bound to a DIFFERENT payload of the same action
+    type flags the action as changed after approval."""
+    items: list[dict] = []
+    approvals = [e for e in events
+                 if e.get("type") == approvals_mod.TYPE_APPROVAL]
+    for e in events:
+        if not approvals_mod.is_gated(e):
+            continue
+        digest = approvals_mod.action_hash(e["payload"]["action"])
+        same_trace = [a for a in approvals
+                      if a["trace_id"] == e["trace_id"]]
+        bound = [a for a in same_trace
+                 if (a.get("payload") or {}).get("action_hash") == digest]
+        if any((a.get("payload") or {}).get("decision") == "approved"
+               for a in bound):
+            continue
+        rejected = [a for a in bound
+                    if (a.get("payload") or {}).get("decision")
+                    == "rejected"]
+        changed = [a for a in same_trace
+                   if (a.get("payload") or {}).get("action_type")
+                   == e["type"]
+                   and (a.get("payload") or {}).get("action_hash")
+                   != digest]
+        item = {
+            "id": f"approval-{e['seq']}",
+            "kind": "approval",
+            "status": "rejected" if rejected else "pending",
+            "changed_after_approval": bool(changed),
+            "seq": e["seq"], "trace_id": e["trace_id"], "ts": e["ts"],
+            "source": e["source"], "agent": e["agent"],
+            "type": e["type"],
+            "title": f"{e['type']} — approval "
+                     f"{'rejected' if rejected else 'pending'}",
+            "summary": query_mod.summarize_event(e),
+            "action_hash": digest,
+        }
+        if full:
+            item["action"] = e["payload"]["action"]
+            item["approvals"] = [{
+                "seq": a["seq"], "ts": a["ts"],
+                "approver": (a.get("payload") or {}).get("approver"),
+                "decision": (a.get("payload") or {}).get("decision"),
+                "action_hash": (a.get("payload") or {}).get(
+                    "action_hash"),
+                "bound": a in bound,
+            } for a in same_trace]
+        items.append(item)
+    for trace_id in sorted({e["trace_id"] for e in events}):
+        for inc in query_mod.incidents(events, trace_id):
+            items.append({
+                "id": f"incident-{inc['seq']}",
+                "kind": "incident",
+                "status": inc["kind"],
+                "changed_after_approval": False,
+                "seq": inc["seq"], "trace_id": trace_id,
+                "ts": inc["ts"], "source": inc["source"],
+                "agent": inc["agent"], "type": inc.get("type"),
+                "title": inc["title"], "summary": inc["summary"],
+                "window": inc["window"],
+            })
+    items.sort(key=lambda i: i["seq"])
+    return items
+
+
+def build_review(path: Path) -> dict:
+    """Review queue: every pending/rejected approval and every
+    incident in the store, with the counts that make an empty queue
+    a verified claim (gated actions seen, approvals bound, traces
+    scanned) rather than a blank page."""
+    events = load_store_events(path)
+    items = _review_items(events)
+    report = approvals_mod.assess_approvals(events)
+    return {
+        "items": items,
+        "counts": {
+            "items": len(items),
+            "pending": sum(1 for i in items
+                           if i["kind"] == "approval"
+                           and i["status"] == "pending"),
+            "rejected": sum(1 for i in items
+                            if i["kind"] == "approval"
+                            and i["status"] == "rejected"),
+            "incidents": sum(1 for i in items
+                             if i["kind"] == "incident"),
+            "gated": report["gated"],
+            "approved": report["approved"],
+            "traces": len({e["trace_id"] for e in events}),
+            "events": len(events),
+        },
+        "traces": sorted({e["trace_id"] for e in events}),
+    }
+
+
+def build_review_item(path: Path, seq: int) -> dict | None:
+    """One review item in its full session context: the item, the
+    WHOLE trace it sits in (every event, item flagged, payload +
+    diff + hash consistency per step), and the TraceReplay state
+    immediately before and after the item's event. This is the
+    context Langfuse's annotation queue was found not to give
+    (gap scan, Langfuse discussion #11926). None when no review
+    item is anchored at seq."""
+    events = load_store_events(path)
+    if not events:
+        return None
+    item = next((i for i in _review_items(events, full=True)
+                 if i["seq"] == seq), None)
+    if item is None:
+        return None
+    trace_id = item["trace_id"]
+    mine = query_mod.query_events(events, trace_id=trace_id)
+    flags = chain_flags(events)
+    steps = []
+    prev_payload = None
+    for e in mine:
+        steps.append({
+            "seq": e["seq"], "ts": e["ts"], "source": e["source"],
+            "agent": e["agent"], "type": e["type"], "kind": e["kind"],
+            "summary": query_mod.summarize_event(e),
+            "payload": e["payload"],
+            "diff": payload_diff(prev_payload, e["payload"]),
+            "verified": flags.get(e["seq"], False),
+            "anomaly": query_mod.anomaly_kind(e),
+            "is_item": e["seq"] == seq,
+        })
+        prev_payload = e["payload"]
+    return {
+        "item": item,
+        "trace_id": trace_id,
+        "steps": steps,
+        "first_unverified_seq": next(
+            (s["seq"] for s in steps if not s["verified"]), None),
+        "state_before": _compact_state(replay_mod.state_at(
+            events, trace_id, upto_seq=seq - 1)),
+        "state_after": _compact_state(replay_mod.state_at(
+            events, trace_id, upto_seq=seq)),
+    }
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     store_path: Path = Path("store.jsonl")
     anchors_path: Path | None = None
@@ -999,6 +1396,28 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     self.store_path, self.anchors_path, self.witness_path))
             elif parsed.path == "/api/completeness":
                 self._json(200, build_completeness_view(self.store_path))
+            elif parsed.path == "/api/waterfall":
+                qs = parse_qs(parsed.query)
+                payload = build_waterfall(
+                    self.store_path, qs.get("trace", [None])[0])
+                if payload is None:
+                    self._json(404, {"error": "no such trace"})
+                else:
+                    self._json(200, payload)
+            elif parsed.path == "/api/review":
+                self._json(200, build_review(self.store_path))
+            elif parsed.path == "/api/review-item":
+                qs = parse_qs(parsed.query)
+                try:
+                    seq = int(qs.get("seq", [""])[0])
+                except ValueError:
+                    seq = -1
+                detail = build_review_item(self.store_path, seq) \
+                    if seq >= 0 else None
+                if detail is None:
+                    self._json(404, {"error": "no such review item"})
+                else:
+                    self._json(200, detail)
             elif parsed.path == "/api/incidents":
                 self._json(200, build_incidents(self.store_path))
             elif parsed.path == "/api/incident":
