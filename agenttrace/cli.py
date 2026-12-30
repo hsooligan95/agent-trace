@@ -185,7 +185,7 @@ def cmd_ingest(args) -> int:
     return 0 if result.ok else 1
 
 
-def _completeness_lines(store) -> tuple[list[str], bool]:
+def _completeness_lines(store, prior_store=None) -> tuple[list[str], bool]:
     """Completeness report lines + whether the state is INCOMPLETE.
 
     Completeness is a separate dimension from integrity
@@ -197,14 +197,18 @@ def _completeness_lines(store) -> tuple[list[str], bool]:
     try:
         from . import approvals as approvals_mod
         from . import completeness as completeness_mod
-        report = completeness_mod.completeness_for_store(store)
+        from . import seams as seams_mod
+        report = completeness_mod.completeness_for_store(store, prior_store)
     except Exception:
         return [], False
     lines = completeness_mod.render_lines(report)
     approvals = report.get("approvals") or {}
     lines += approvals_mod.render_lines(approvals)
+    seams = report.get("seams") or {}
+    lines += seams_mod.render_lines(seams)
     bad = report["state"] == completeness_mod.INCOMPLETE \
-        or bool(approvals.get("problems"))
+        or bool(approvals.get("problems")) \
+        or seams.get("state") in (seams_mod.BROKEN, seams_mod.UNPROVEN)
     return lines, bad
 
 
@@ -227,7 +231,8 @@ def cmd_verify(args) -> int:
 
 def _cmd_verify_impl(args) -> int:
     result = store_mod.verify(args.store)
-    comp_lines, comp_incomplete = _completeness_lines(args.store)
+    comp_lines, comp_incomplete = _completeness_lines(
+        args.store, getattr(args, "prior_store", None))
     if not result.ok:
         print(f"Chain BROKEN at seq {result.broken_seq}: {result.detail} "
               f"({result.count} events verified before the break)")
@@ -1344,6 +1349,11 @@ def main(argv: list[str] | None = None) -> int:
                    help="witness log to cross-check against the anchor "
                         "log (default: the witness log found beside the "
                         "anchors, when one exists)")
+    p.add_argument("--prior-store",
+                   help="the previous segment's store, when this store "
+                        "continues a run recorded elsewhere (backlog 62): "
+                        "run_continued joints are checked against it; "
+                        "without it, cross-store joints report UNPROVEN")
     _add_require_key(p)
     p.set_defaults(func=cmd_verify)
 

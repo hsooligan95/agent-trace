@@ -263,18 +263,26 @@ def assess_completeness(events: list[dict]) -> dict:
             "unattested_traces": unattested}
 
 
-def completeness_for_store(path: str | Path) -> dict:
+def completeness_for_store(path: str | Path,
+                           prior_path: str | Path | None = None) -> dict:
     """assess_completeness over a store file's loaded events.
 
     The report also carries an ``approvals`` section (backlog 59):
     hash-bound human-approval assessment over the same events, kept
     as its own key so the completeness state semantics above are
-    unchanged.
+    unchanged. And a ``seams`` section (backlog 62): run-continuation
+    assessment; ``prior_path``, when given, is the previous
+    segment's store -- the evidence cross-store joints are checked
+    against.
     """
     events = store_mod.load_events(path)
     report = assess_completeness(events)
     from . import approvals as approvals_mod
     report["approvals"] = approvals_mod.assess_approvals(events)
+    from . import seams as seams_mod
+    prior_events = (store_mod.load_events(prior_path)
+                    if prior_path is not None else None)
+    report["seams"] = seams_mod.assess_seams(events, prior_events)
     return report
 
 

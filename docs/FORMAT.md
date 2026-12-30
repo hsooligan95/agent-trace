@@ -563,3 +563,57 @@ receipt, or omits a copy class, is invalid and fails the erasure
 report's verdict. The certificate makes "erased" a checkable claim
 about every copy of the record, not an assertion about the store
 alone.
+
+## 14. Run continuations (seams)
+
+A run may be recorded as several segments -- in one store or across
+several -- when it crosses a framework boundary, a queue, a process
+boundary, or a human pause. The segments are joined by a declared,
+checkable joint, not by the shared `trace_id` alone.
+
+The joint is carried across the seam by a RUN-CONTEXT TOKEN: a JSON
+object `{trace_id, last_hash, last_seq, store_ref}` -- the run's
+identity, the hash and store seq of its last recorded event, and a
+label for the store that event lives in -- serialized as base64url
+of its canonical JSON (§1). Carriers: a message's
+`headers["agenttrace-context"]` entry (queue seam), the
+`AGENTTRACE_CONTEXT` environment variable (subprocess seam; the
+producers pick it up automatically), or any persisted form the
+application chooses (human pause).
+
+The first event of a continuing segment is `run_continued`, whose
+payload carries `run_id` (the trace), `producer`, `seam` (one of
+`framework`, `queue`, `subprocess`, `human_pause`, `manual`), and
+`continues` -- the token's `{trace_id, store_ref, last_hash,
+last_seq}` verbatim.
+
+Seam verification is a third assessment, distinct from chain
+integrity (§7) and capture completeness: every `run_continued`
+joint is re-checked against the available evidence and the record
+reports one state:
+
+- VERIFIED -- the declared `last_hash` names an earlier event of
+  the same trace: in this store, or in a prior store supplied to
+  the verifier (`agenttrace verify --prior-store`). A declared
+  genesis hash (the run had recorded nothing before the seam) is
+  verified by construction.
+- BROKEN -- the declared hash belongs to a different trace, names
+  an event that does not precede the joint, or is absent from a
+  prior store that was supplied. A wrong or forged joint.
+- UNPROVEN -- the joint is declared but the segment it continues
+  is not available to check (a cross-store joint verified
+  standalone), or a trace continues from a supplied prior store
+  with no `run_continued` declaration at all.
+
+An intact chain with a BROKEN or UNPROVEN seam exits 3, the same
+class as incomplete capture (§7.3): never a clean pass, never
+corruption. A record with no continuation events and no cross-store
+overlap reports no seam state and verifies exactly as before this
+section existed.
+
+This is an application-level contract, like §§11-13: the wire
+format does not change. `run_continued` is an ordinary event whose
+`type` is a free string under §2 and whose payload shape is defined
+here; the token itself is never stored -- only its declaration in
+the `run_continued` payload is. The conformance kit therefore gains
+no vectors for this section.

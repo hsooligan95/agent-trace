@@ -53,6 +53,7 @@ except Exception:  # pragma: no cover - exercised when langchain absent
         raise_error = False
 
 
+from .. import seams as seams_mod
 from ..schema import new_event
 from ..store import append_events
 
@@ -128,20 +129,36 @@ class AgentTraceCallbackHandler(BaseCallbackHandler):
         agent: actor name recorded on every event.
         trace_id: explicit trace ID overriding the root-run mapping.
         instance: optional producing-process instance name.
+        context: a seams.RunContext when this handler continues a
+            run recorded elsewhere (backlog 62). The first event
+            recorded is then a run_continued declaration of the
+            joint, and the context's trace_id wins over the run
+            mapping. When not given, an AGENTTRACE_CONTEXT token in
+            the environment is picked up instead -- the subprocess
+            carrier.
     """
 
     def __init__(self, store_path: str | Path | None = None, *,
                  source: str = SOURCE, agent: str | None = None,
                  trace_id: str | None = None,
-                 instance: str | None = None) -> None:
+                 instance: str | None = None,
+                 context: "seams_mod.RunContext | None" = None) -> None:
         super().__init__()
         self.store_path = (str(store_path) if store_path is not None
                            else os.environ.get("AGENTTRACE_STORE"))
         self.source = source
         self.agent = agent or source
-        self.trace_id_override = trace_id
+        self.context = context
+        if self.context is None:
+            self.context = seams_mod.context_from_env()
+            self._seam_kind = "subprocess"
+        else:
+            self._seam_kind = "framework"
+        self.trace_id_override = trace_id or (
+            self.context.trace_id if self.context is not None else None)
         self.instance = instance
         self.events: list[dict] = []
+        self._seam_begun = False
         # run_id (str) -> trace_id, built as start callbacks arrive.
         self._trace_by_run: dict[str, str] = {}
 
@@ -166,8 +183,26 @@ class AgentTraceCallbackHandler(BaseCallbackHandler):
 
     # -- recording ---------------------------------------------------
 
+    def _begin_seam(self) -> None:
+        """Declare the continuation joint before the first event.
+
+        With a run context, the first recorded event is a
+        run_continued naming the exact event this segment continues
+        (backlog 62); without one this is a no-op.
+        """
+        if self.context is None or self._seam_begun:
+            return
+        self._seam_begun = True
+        event = seams_mod.continuation_event(
+            context=self.context, source=self.source, agent=self.agent,
+            seam=self._seam_kind, instance=self.instance)
+        self.events.append(event)
+        if self.store_path:
+            append_events(self.store_path, [event])
+
     def _record(self, type: str, run_id: Any, parent_run_id: Any,
                 payload: dict) -> dict:
+        self._begin_seam()
         payload = {
             "run_id": str(run_id) if run_id is not None else None,
             "parent_run_id": (str(parent_run_id)

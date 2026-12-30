@@ -40,6 +40,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .. import seams as seams_mod
 from ..schema import new_event
 from ..store import append_events
 
@@ -127,23 +128,53 @@ class AgentTraceCrewListener:
             construction when not given (CrewAI callbacks emit no
             trace identity of their own -- see module docstring).
         instance: optional producing-process instance name.
+        context: a seams.RunContext when this listener continues a
+            run recorded elsewhere (backlog 62). The first event
+            recorded is then a run_continued declaration of the
+            joint, and the context's trace_id becomes the run's.
+            When not given, an AGENTTRACE_CONTEXT token in the
+            environment is picked up instead -- the subprocess
+            carrier.
     """
 
     def __init__(self, store_path: str | Path | None = None, *,
                  source: str = SOURCE, agent: str | None = None,
                  trace_id: str | None = None,
-                 instance: str | None = None) -> None:
+                 instance: str | None = None,
+                 context: "seams_mod.RunContext | None" = None) -> None:
         self.store_path = (str(store_path) if store_path is not None
                            else os.environ.get("AGENTTRACE_STORE"))
         self.source = source
         self.agent = agent or source
-        self.trace_id = trace_id or f"trace-{uuid.uuid4().hex}"
+        self.context = context
+        if self.context is None:
+            self.context = seams_mod.context_from_env()
+            self._seam_kind = "subprocess"
+        else:
+            self._seam_kind = "framework"
+        self.trace_id = trace_id or (
+            self.context.trace_id if self.context is not None
+            else f"trace-{uuid.uuid4().hex}")
         self.instance = instance
         self.events: list[dict] = []
+        self._seam_begun = False
 
     # -- recording ---------------------------------------------------
 
+    def _begin_seam(self) -> None:
+        """Declare the continuation joint before the first event."""
+        if self.context is None or self._seam_begun:
+            return
+        self._seam_begun = True
+        event = seams_mod.continuation_event(
+            context=self.context, source=self.source, agent=self.agent,
+            seam=self._seam_kind, instance=self.instance)
+        self.events.append(event)
+        if self.store_path:
+            append_events(self.store_path, [event])
+
     def _record(self, type: str, payload: dict) -> dict:
+        self._begin_seam()
         event = new_event(
             trace_id=self.trace_id,
             ts=_now(),
