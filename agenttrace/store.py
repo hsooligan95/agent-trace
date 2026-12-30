@@ -17,15 +17,94 @@ signed, externally anchored chain heads in anchor.py (the F1 fix).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 from .redact import redact_events
 from .schema import parse_record, validate_event
 
 GENESIS = "0" * 64
+
+LOCK_TIMEOUT_SECONDS = 30.0
+
+
+class StoreLockError(RuntimeError):
+    """The store lock could not be obtained within the timeout."""
+
+
+class TornStoreError(ValueError):
+    """The store's final line is a partial write (torn tail)."""
+
+
+@contextlib.contextmanager
+def store_lock(path: str | Path, timeout: float = LOCK_TIMEOUT_SECONDS):
+    """Inter-process exclusive lock guarding a store/anchors file.
+
+    Writers serialise on a sidecar ``<path>.lock`` file (flock on POSIX,
+    msvcrt.locking on Windows). Acquisition waits up to ``timeout``
+    seconds, then raises StoreLockError -- a clean, named failure, never
+    a hang and never a traceback from a half-read line.
+    """
+    lock_path = Path(str(path) + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fh = lock_path.open("a+", encoding="utf-8")
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                else:
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise StoreLockError(
+                        f"could not acquire lock on {path} within "
+                        f"{timeout:.0f}s; another writer holds it") from None
+                time.sleep(0.05)
+        yield
+    finally:
+        try:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            else:
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+        fh.close()
+
+
+def _is_torn_candidate(i: int, lines: list, text: str) -> bool:
+    """Only an unterminated final line can be a torn write: every writer
+    appends line + "\\n" in one write, so a newline-terminated line is
+    complete by construction and its parse failure is corruption."""
+    return i == len(lines) and not text.endswith("\n")
+
+
+def _parse_line(line: str, *, is_last: bool, position: int) -> dict:
+    """Parse one stored line; a torn FINAL line is a named, clean error."""
+    try:
+        return parse_record(line)
+    except json.JSONDecodeError:
+        if is_last:
+            raise TornStoreError(
+                f"torn final line at position {position}: partial write "
+                f"(a writer is mid-append or crashed); preceding lines "
+                f"are unaffected -- retry") from None
+        raise
 
 
 def canonical(obj) -> str:
@@ -54,11 +133,14 @@ def load_events(path: str | Path) -> list[dict]:
     version this build does not support -- loudly, never silently.
     """
     path = Path(path)
+    text = path.read_text(encoding="utf-8")
+    raw = [l for l in text.split("\n") if l.strip()]
     events = []
-    for line in path.read_text(encoding="utf-8").split("\n"):
-        if not line.strip():
-            continue
-        events.append(validate_event(parse_record(line), stored=True))
+    for i, line in enumerate(raw, start=1):
+        events.append(validate_event(
+            _parse_line(line, is_last=_is_torn_candidate(i, raw, text),
+                        position=i),
+            stored=True))
     return events
 
 
@@ -73,10 +155,15 @@ def verify(path: str | Path) -> VerifyResult:
     unsupported schema version.
     """
     path = Path(path)
-    lines = [l for l in path.read_text(encoding="utf-8").split("\n") if l.strip()]
+    text = path.read_text(encoding="utf-8")
+    lines = [l for l in text.split("\n") if l.strip()]
     prev = GENESIS
     for i, line in enumerate(lines, start=1):
-        entry = parse_record(line)
+        try:
+            entry = _parse_line(
+                line, is_last=_is_torn_candidate(i, lines, text), position=i)
+        except TornStoreError as exc:
+            return VerifyResult(False, i - 1, i, str(exc))
         # Schema gate first: an unknown version must fail loudly even here.
         validate_event(entry, stored=True)
         if entry["seq"] != i:
@@ -102,12 +189,16 @@ def verify_and_load_events(path: str | Path) -> tuple[VerifyResult, list[dict]]:
     inspect unverified record content.
     """
     path = Path(path)
-    lines = [l for l in path.read_text(encoding="utf-8").split("\n")
-             if l.strip()]
+    text = path.read_text(encoding="utf-8")
+    lines = [l for l in text.split("\n") if l.strip()]
     events = []
     prev = GENESIS
     for i, line in enumerate(lines, start=1):
-        entry = parse_record(line)
+        try:
+            entry = _parse_line(
+                line, is_last=_is_torn_candidate(i, lines, text), position=i)
+        except TornStoreError as exc:
+            return (VerifyResult(False, i - 1, i, str(exc)), [])
         validate_event(entry, stored=True)
         if entry["seq"] != i:
             return (VerifyResult(
@@ -131,6 +222,12 @@ def verify_and_load_events(path: str | Path) -> tuple[VerifyResult, list[dict]]:
 
 
 def append_events(path: str | Path, events: list[dict]) -> int:
+    """Append under the inter-process store lock (see store_lock)."""
+    with store_lock(path):
+        return _append_events_unlocked(path, events)
+
+
+def _append_events_unlocked(path: str | Path, events: list[dict]) -> int:
     """Validate and append pre-store events, extending the chain.
 
     The existing store (if any) is verified first: appending to a broken
@@ -158,7 +255,7 @@ def append_events(path: str | Path, events: list[dict]) -> int:
     for event in events:
         validate_event(event)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
+    with path.open("a", encoding="utf-8", newline="") as fh:
         for offset, event in enumerate(events):
             entry = {**event, "seq": start_seq + offset, "prev_hash": prev}
             entry["hash"] = event_hash(entry)

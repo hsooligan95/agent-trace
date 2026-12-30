@@ -542,8 +542,9 @@ def anchor_store(store_path: str | Path, anchors_path: str | Path,
             entry["tsa"] = {"url": tsa_url, "error": str(e)[:200]}
     anchors_path = Path(anchors_path)
     anchors_path.parent.mkdir(parents=True, exist_ok=True)
-    with anchors_path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(entry) + "\n")
+    with store_mod.store_lock(anchors_path):
+        with anchors_path.open("a", encoding="utf-8", newline="") as fh:
+            fh.write(json.dumps(entry) + "\n")
     return entry
 
 
@@ -559,8 +560,9 @@ def append_failure_record(anchors_path: str | Path, detail: str,
     }
     anchors_path = Path(anchors_path)
     anchors_path.parent.mkdir(parents=True, exist_ok=True)
-    with anchors_path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record) + "\n")
+    with store_mod.store_lock(anchors_path):
+        with anchors_path.open("a", encoding="utf-8", newline="") as fh:
+            fh.write(json.dumps(record) + "\n")
     return count_failure_streak(anchors_path)
 
 
