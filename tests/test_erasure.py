@@ -125,11 +125,13 @@ def test_erase_subject_shreds_and_records_a_receipt(tmp_path):
         s, _event({"note": DISTINCTIVE}), "alice", k)
     erasure.append_subject_event(s, _event({"n": 2}), "alice", k)
     receipt = erasure.erase_subject(s, k, "alice")
-    # Chain still verifies, receipt is the stored last event.
+    # Chain still verifies; the receipt is followed by the erasure
+    # certificate (backlog 60) as the stored last event.
     assert store.verify(s).ok
     assert receipt["type"] == "erasure_receipt"
     assert receipt["trace_id"] == "attest"
-    assert receipt["hash"] == store.load_events(s)[-1]["hash"]
+    assert receipt["hash"] == store.load_events(s)[-2]["hash"]
+    assert store.load_events(s)[-1]["type"] == "erasure_certificate"
     assert receipt["payload"]["subject_ref"] == \
         erasure.subject_ref("alice")
     assert receipt["payload"]["events_shredded"] == 2

@@ -32,7 +32,7 @@ def test_report_verifies_a_completed_erasure(tmp_path):
     assert report["chain_ok"] is True
     assert report["verdict"] == "VERIFIED"
     assert report["receipt_count"] == 1
-    assert report["event_count"] == 4
+    assert report["event_count"] == 5  # +1: the erasure certificate (backlog 60)
     assert report["head_hash"] == store.load_events(s)[-1]["hash"]
     (entry,) = report["receipts"]
     assert entry["seq"] == receipt["seq"]
@@ -144,7 +144,7 @@ def test_rendered_report_is_a_signable_attestation(tmp_path):
     assert text.startswith("# AgentTrace erasure verification report")
     # Record identification.
     assert report["head_hash"] in text
-    assert "Events in store: 4" in text
+    assert "Events in store: 5" in text  # +1: the erasure certificate (backlog 60)
     # Per-receipt table.
     assert "| Receipt seq |" in text
     assert fp in text

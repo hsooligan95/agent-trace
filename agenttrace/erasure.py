@@ -37,6 +37,75 @@ from .schema import STORE_FIELDS
 
 ENVELOPE_VERSION = "v1"
 ERASURE_METHOD = "crypto-shredding: per-subject AES-256-GCM key destroyed"
+TYPE_CERTIFICATE = "erasure_certificate"
+
+
+def _copy_classes(count: int, fingerprint: str) -> list[dict]:
+    """Every copy class of a record, with its erasure disposition
+    (backlog 60). Classes the store cannot reach are named EXTERNAL
+    with the holder action required -- the 2026-12-29 gap-scan incident
+    (a certified erasure, then the subject's bank details found
+    verbatim in a trace export) is what happens when they go unnamed.
+    """
+    return [
+        {"class": "store", "status": "shredded",
+         "disposition": f"{count} encrypted events crypto-shredded; "
+                        f"key destroyed (fingerprint {fingerprint})"},
+        {"class": "anchors", "status": "retained-no-content",
+         "disposition": "anchor entries carry hashes and signatures "
+                        "only, no payload content; retained, chain "
+                        "still verifiable"},
+        {"class": "witness_log", "status": "retained-no-content",
+         "disposition": "witness entries carry chain heads only, no "
+                        "payload content; retained"},
+        {"class": "evidence_packs", "status": "external",
+         "disposition": "packs exported before this erasure are "
+                        "self-contained and not enumerable from the "
+                        "store; holders MUST destroy exported copies "
+                        "of this subject's events"},
+        {"class": "siem_otel_exports", "status": "external",
+         "disposition": "events forwarded to SIEM/OTel collectors "
+                        "before this erasure live outside the store; "
+                        "retention there is the collector owner's "
+                        "responsibility"},
+    ]
+
+
+def _assess_certificates(events: list[dict]) -> list[dict]:
+    """Check every erasure_certificate against the receipt it cites."""
+    by_seq = {e["seq"]: e for e in events}
+    out = []
+    for cert in (e for e in events if e.get("type") == TYPE_CERTIFICATE):
+        payload = cert.get("payload") or {}
+        problems: list[str] = []
+        receipt = by_seq.get(payload.get("receipt_seq"))
+        if receipt is None or receipt.get("type") != "erasure_receipt":
+            problems.append(
+                f"receipt_seq {payload.get('receipt_seq')} does not "
+                f"name an erasure_receipt event")
+        else:
+            rp = receipt.get("payload") or {}
+            for field in ("subject_ref", "events_shredded",
+                          "key_fingerprint"):
+                if payload.get(field) != rp.get(field):
+                    problems.append(
+                        f"{field} does not match the cited receipt")
+        classes = [c.get("class") for c in payload.get("copies") or []]
+        for required in ("store", "anchors", "witness_log",
+                         "evidence_packs", "siem_otel_exports"):
+            if required not in classes:
+                problems.append(f"copy class {required!r} not enumerated")
+        out.append({"seq": cert["seq"],
+                    "subject_ref": payload.get("subject_ref"),
+                    "receipt_seq": payload.get("receipt_seq"),
+                    "valid": not problems, "problems": problems,
+                    "copies": payload.get("copies") or []})
+    return out
+
+
+def erasure_certificates(store_path) -> list[dict]:
+    """Assess the erasure certificates recorded in a store."""
+    return _assess_certificates(store_mod.load_events(store_path))
 
 
 class KeyUnavailable(Exception):
@@ -397,12 +466,17 @@ def erasure_report(store_path, keyring_path=None) -> dict:
         })
     report["receipt_count"] = len(report["receipts"])
     report["receipts_count"] = report["receipt_count"]
+    # Certificates (backlog 60) ride along additively: assessed, and an
+    # invalid certificate fails the verdict like a failed receipt.
+    report["certificates"] = _assess_certificates(events)
     if not report["receipts"]:
         report["verdict"] = ("NO ERASURES RECORDED" if chain.ok
                              else "FAILED")
     elif not chain.ok:
         report["verdict"] = "FAILED"
     elif any(r["status"] == "FAILED" for r in report["receipts"]):
+        report["verdict"] = "FAILED"
+    elif any(not c["valid"] for c in report["certificates"]):
         report["verdict"] = "FAILED"
     elif any(r["status"] == "UNCONFIRMABLE" for r in report["receipts"]):
         report["verdict"] = "UNCONFIRMABLE"
@@ -562,11 +636,24 @@ def erase_subject(store_path, keyring_path, subject_id: str) -> dict:
     save_keyring(keyring_path, keyring)
     # (5) Append the receipt — an ordinary chained event carrying no
     # subject identifier and no payload content.
-    attest._record(store_path, "erasure_receipt", {
+    receipt = attest._record(store_path, "erasure_receipt", {
         "subject_ref": ref,
         "events_shredded": count,
         "key_fingerprint": fingerprint,
         "method": ERASURE_METHOD,
         "erased_at": datetime.now(timezone.utc).isoformat(),
     })
-    return store_mod.load_events(store_path)[-1]
+    # (6) Append the erasure certificate (backlog 60): a chained event
+    # enumerating every copy class of the record and its disposition,
+    # citing the receipt by seq, so "erased" is a checkable claim
+    # (erasure_certificates re-derives the citation) instead of an
+    # assertion about the store alone.
+    attest._record(store_path, TYPE_CERTIFICATE, {
+        "subject_ref": ref,
+        "receipt_seq": receipt["seq"],
+        "events_shredded": count,
+        "key_fingerprint": fingerprint,
+        "copies": _copy_classes(count, fingerprint),
+        "certified_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return receipt

@@ -538,3 +538,28 @@ action after approval changes its hash and breaks the binding — the
 approval does not carry over. Verification reports every uncovered
 gated action by `seq`; an intact chain with an uncovered gated action
 exits 3, the same class as incomplete capture (§7.3).
+
+## 13. Erasure certificates
+
+An erasure appends two chained events: the `erasure_receipt` and,
+immediately after it, an `erasure_certificate` whose payload carries
+`subject_ref`, `receipt_seq` (the `seq` of the receipt it certifies),
+`events_shredded`, `key_fingerprint`, and `copies` — one entry per
+copy class of the record:
+
+| `class` | `status` | Meaning |
+|---|---|---|
+| `store` | `shredded` | the subject's encrypted events; key destroyed |
+| `anchors` | `retained-no-content` | hashes and signatures only; retained |
+| `witness_log` | `retained-no-content` | chain heads only; retained |
+| `evidence_packs` | `external` | exported packs are self-contained and not enumerable from the store; holders must destroy them |
+| `siem_otel_exports` | `external` | forwarded events live with the collector owner |
+
+A certificate is VALID only if the event at `receipt_seq` is an
+`erasure_receipt` whose `subject_ref`, `events_shredded`, and
+`key_fingerprint` match the certificate's, and every copy class above
+is enumerated. A certificate that cites a missing or mismatched
+receipt, or omits a copy class, is invalid and fails the erasure
+report's verdict. The certificate makes "erased" a checkable claim
+about every copy of the record, not an assertion about the store
+alone.
