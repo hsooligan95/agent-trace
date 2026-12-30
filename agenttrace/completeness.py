@@ -264,8 +264,18 @@ def assess_completeness(events: list[dict]) -> dict:
 
 
 def completeness_for_store(path: str | Path) -> dict:
-    """assess_completeness over a store file's loaded events."""
-    return assess_completeness(store_mod.load_events(path))
+    """assess_completeness over a store file's loaded events.
+
+    The report also carries an ``approvals`` section (backlog 59):
+    hash-bound human-approval assessment over the same events, kept
+    as its own key so the completeness state semantics above are
+    unchanged.
+    """
+    events = store_mod.load_events(path)
+    report = assess_completeness(events)
+    from . import approvals as approvals_mod
+    report["approvals"] = approvals_mod.assess_approvals(events)
+    return report
 
 
 def render_lines(report: dict) -> list[str]:

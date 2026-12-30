@@ -515,3 +515,26 @@ active hold MUST be refused, and the refusal MUST name the hold
 alter or remove events; they only gate erasure. Stores written before
 this section existed contain no hold events and behave exactly as
 before.
+
+## 12. Human approvals bound to the action
+
+A GATED ACTION is an event whose payload carries
+`approval_required: true` and an `action` object — the exact action
+payload as presented to the approver.
+
+A `human_approval` event's payload carries:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `approver` | string | identity of the human who decided |
+| `action_hash` | string | SHA-256 over the canonical JSON (§1) of the action object approved |
+| `decision` | string | `approved` or `rejected` |
+| `action_type` | string | optional; the gated event's `type`, for readability |
+
+A gated action is covered only by a `human_approval` event in the
+SAME trace whose `action_hash` equals the hash re-derived from the
+stored action object and whose `decision` is `approved`. Altering the
+action after approval changes its hash and breaks the binding — the
+approval does not carry over. Verification reports every uncovered
+gated action by `seq`; an intact chain with an uncovered gated action
+exits 3, the same class as incomplete capture (§7.3).

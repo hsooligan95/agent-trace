@@ -195,12 +195,17 @@ def _completeness_lines(store) -> tuple[list[str], bool]:
     verdict above already carries that failure.
     """
     try:
+        from . import approvals as approvals_mod
         from . import completeness as completeness_mod
         report = completeness_mod.completeness_for_store(store)
     except Exception:
         return [], False
-    return (completeness_mod.render_lines(report),
-            report["state"] == completeness_mod.INCOMPLETE)
+    lines = completeness_mod.render_lines(report)
+    approvals = report.get("approvals") or {}
+    lines += approvals_mod.render_lines(approvals)
+    bad = report["state"] == completeness_mod.INCOMPLETE \
+        or bool(approvals.get("problems"))
+    return lines, bad
 
 
 # Errors an auditor's malformed input can legitimately produce.
