@@ -316,10 +316,17 @@
   .int-anchor{position:absolute;top:30px;transform:translateX(-50%);text-align:center;width:120px}
   .int-anchor .dia{width:11px;height:11px;margin:0 auto;background:var(--amber);
     transform:rotate(45deg)}
-  .int-anchor .lb{font-size:9.5px;color:var(--amber);margin-top:15px;white-space:nowrap}
   .int-wit{position:absolute;top:66px;transform:translateX(-50%);text-align:center;width:120px}
   .int-wit .sq2{width:10px;height:10px;margin:0 auto;background:var(--teal)}
-  .int-wit .lb{font-size:9.5px;color:var(--teal);margin-top:3px;white-space:nowrap}
+  /* strip labels: markers closer than a label width are clustered
+     under ONE aggregated label (see loadIntegrity), so labels never
+     overprint each other however the anchors bunch up */
+  .int-alabel{position:absolute;top:30px;transform:translateX(-50%);text-align:center;
+    width:260px;pointer-events:none}
+  .int-alabel .lb{font-size:9.5px;color:var(--amber);margin-top:26px;white-space:nowrap}
+  .int-wlabel{position:absolute;top:66px;transform:translateX(-50%);text-align:center;
+    width:260px;pointer-events:none}
+  .int-wlabel .lb{font-size:9.5px;color:var(--teal);margin-top:13px;white-space:nowrap}
   .mx-yes{color:var(--ok);font-weight:700;text-align:center}
   .mx-no{color:var(--bad);text-align:center}
   .mx-gap{color:var(--dim);text-align:center}
@@ -1925,6 +1932,34 @@ async function loadIntegrity(){
     + (d.witness_path ? " · witness log " + d.witness_path.split("/").pop() : " · no witness log found");
   const W = Math.max(680, n * 4);
   const x = seq => (seq / Math.max(1, maxSeq) * (W - 70) + 35).toFixed(1);
+  // Labels are wide boxes centred on their marker: markers closer
+  // than ~a label width overprint each other (anchors at 154/157/160
+  // did exactly that), so cluster near markers under ONE aggregated
+  // label. Every marker keeps its own diamond/square and title; the
+  // list below the strip carries the per-anchor detail.
+  const clusterLabels = (items, one, many) => {
+    const groups = [];
+    items.forEach(it => {
+      const g = groups[groups.length - 1];
+      if (g && it.x - g.xs[g.xs.length - 1] < 124){ g.xs.push(it.x); g.ns.push(it.n); }
+      else groups.push({xs: [it.x], ns: [it.n]});
+    });
+    return groups.map(g => {
+      // run-length encode repeats: two anchors at the same event
+      // count read "@ 314 ×2", never "@ 314 · 314"
+      const runs = [];
+      g.ns.forEach(n => {
+        const r = runs[runs.length - 1];
+        if (r && r.n === n) r.k++;
+        else runs.push({n, k: 1});
+      });
+      const where = runs.map(r => r.k > 1 ? r.n + " ×" + r.k : "" + r.n).join(" · ");
+      return {
+        x: (g.xs.reduce((s, v) => s + v, 0) / g.xs.length).toFixed(1),
+        text: (g.ns.length === 1 ? one : many) + " @ " + where,
+      };
+    });
+  };
   $("int-inner").style.width = W + "px";
   $("int-inner").innerHTML = '<div class="axis"></div>'
     + d.events.map(e => '<div class="int-ev' + (e.verified ? "" : " bad") + '" style="left:' + x(e.seq)
@@ -1932,10 +1967,16 @@ async function loadIntegrity(){
       + (e.verified ? " · ✓" : " · ✗ HASH FAILED") + '"></div>').join("")
     + anchors.map(a => '<div class="int-anchor" style="left:' + x(a.event_count || 0) + 'px" title="anchored '
       + esc(a.anchored_at || "") + ' · head ' + esc(String(a.head || "").slice(0, 12)) + '…">'
-      + '<div class="dia"></div><div class="lb">ANCHOR @ ' + a.event_count + '</div></div>').join("")
+      + '<div class="dia"></div></div>').join("")
+    + clusterLabels(anchors.map(a => ({x: parseFloat(x(a.event_count || 0)), n: a.event_count})), "ANCHOR", "ANCHORS")
+      .map(c => '<div class="int-alabel" style="left:' + c.x + 'px"><div class="lb">'
+        + c.text + '</div></div>').join("")
     + witnesses.map(w => '<div class="int-wit" style="left:' + x(w.event_count || 0) + 'px" title="witnessed '
       + esc(w.witnessed_at || "") + ' · digest ' + esc(String(w.anchor_digest || "").slice(0, 12)) + '…">'
-      + '<div class="sq2"></div><div class="lb">WITNESS @ ' + w.event_count + '</div></div>').join("");
+      + '<div class="sq2"></div></div>').join("")
+    + clusterLabels(witnesses.map(w => ({x: parseFloat(x(w.event_count || 0)), n: w.event_count})), "WITNESS", "WITNESSES")
+      .map(c => '<div class="int-wlabel" style="left:' + c.x + 'px"><div class="lb">'
+        + c.text + '</div></div>').join("");
   const rows = [];
   anchors.forEach(a => rows.push('<div class="feed-row"><span style="color:var(--amber);font-weight:700">◆ ANCHOR</span>'
     + '<span class="sm">at event ' + a.event_count + ' · ' + esc(a.anchored_at || "—") + ' · '
