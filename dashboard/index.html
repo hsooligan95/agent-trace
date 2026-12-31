@@ -112,7 +112,7 @@
   /* fleet graph (fleet-graph layer, ops palette) */
   .diagram{margin-top:14px;background:radial-gradient(circle at 1px 1px,#161c24 1px,transparent 0) 0 0/26px 26px,var(--panel2);
            border:1px solid var(--line);padding:6px}
-  .diagram svg{display:block;width:100%;height:auto}
+  .diagram svg{display:block;width:100%;height:auto;max-width:1080px;margin:0 auto}
   .legend{display:flex;gap:22px;font-size:11px;color:var(--dim);padding:8px 6px 2px;flex-wrap:wrap}
   .legend i{display:inline-block;width:22px;border-top:2px solid var(--dim);
             vertical-align:middle;margin-right:7px}
@@ -980,6 +980,11 @@ function renderGraph(st){
   const nodes = st.nodes || [];
   const bySource = {};
   nodes.forEach(n => bySource[n.source] = n);
+  let bx0 = 470, by0 = 492, bx1 = 910, by1 = 574;  // store hub rect
+  const grow = (x0, y0, x1, y1) => { bx0 = Math.min(bx0, x0); by0 = Math.min(by0, y0);
+                                     bx1 = Math.max(bx1, x1); by1 = Math.max(by1, y1); };
+  SEQ_PATHS.forEach(p => grow(p.nx - 10, p.ny - 10, p.nx + 10, p.ny + 10));
+  Object.keys(EMIT_PATHS).forEach(k => { const e = EMIT_PATHS[k]; grow(e.lx, e.ly - 12, e.lx + 48, e.ly); });
   let s = '<defs>'
     + '<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#77808d"/></marker>'
     + '<marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e8a33d"/></marker>'
@@ -999,6 +1004,7 @@ function renderGraph(st){
        }).join("") + '</g>';
   nodes.forEach((n, i) => {
     const L = LAYOUT[n.source] || Object.assign({w:262, h:104}, FALLBACK_POS[i % FALLBACK_POS.length]);
+    grow(L.x, L.y, L.x + L.w, L.y + L.h);
     const tone = TONES[n.tone] || TONES.idle;
     const maxChars = Math.floor((L.w - 40) / 6.7);
     s += '<g>'
@@ -1023,6 +1029,9 @@ function renderGraph(st){
     + '<text x="690" y="548" text-anchor="middle" font-size="12" fill="' + hubColor + '">' + hubText + '</text>'
     + '</g>';
   $("graph").innerHTML = s;
+  const pad = 28;  // fit-to-content: frame exactly what was drawn, plus breathing room
+  $("graph").setAttribute("viewBox", (bx0 - pad) + " " + (by0 - pad) + " "
+    + (bx1 - bx0 + 2 * pad) + " " + (by1 - by0 + 2 * pad));
 }
 
 /* ---- trace ribbon ---- */
