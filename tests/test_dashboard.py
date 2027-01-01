@@ -300,3 +300,24 @@ def test_chain_status_distinguishes_missing_from_empty(tmp_path):
     empty_path.write_text("", encoding="utf-8")
     empty = chain_status(empty_path)
     assert empty["status"] == "empty"
+
+
+def test_anchor_status_unverifiable_when_cryptography_missing(tmp_path, monkeypatch):
+    # Backlog 67: a missing optional `cryptography` package (needed
+    # only for Ed25519 anchor signatures) degrades the anchor status
+    # to UNVERIFIABLE; build_state still succeeds with the chain data.
+    path = _full_store(tmp_path)
+    anchors = tmp_path / "anchors.jsonl"
+    anchor.anchor_store(path, anchors, TEST_KEY, environment="test")
+
+    def _raise(*a, **k):
+        raise ValueError("Ed25519 signing needs the 'cryptography' "
+                         "package — install it with: pip install cryptography")
+
+    monkeypatch.setattr("dashboard.server.anchor_mod.verify_against_anchors", _raise)
+    info = anchor_status(path, anchors)
+    assert info["status"] == "unverifiable"
+    assert "cryptography" in info["detail"]
+    state = build_state(path, anchors)
+    assert state["anchors"]["status"] == "unverifiable"
+    assert state["chain"]["status"] == "ok"

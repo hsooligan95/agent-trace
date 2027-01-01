@@ -76,6 +76,15 @@ def _default_transport(method: str, url: str, body: bytes | None) -> tuple[int, 
         # A server rejection is data for the caller (it becomes a
         # RekorError carrying the server's own words), not a crash.
         return e.code, e.read()
+    except urllib.error.URLError as e:
+        # A connection failure must name the endpoint (mirroring the
+        # TSA message shape): a bare "<urlopen error ...>" leaves the
+        # operator guessing whether a firewall/proxy is the cause
+        # (backlog 54).
+        raise RekorError(
+            f"Rekor request to {url} failed: {e.reason} — a firewall "
+            f"or proxy may be blocking it; the local anchor and "
+            f"witness records still hold") from e
 
 
 def _public_key_pem_b64(public_b64: str) -> str:

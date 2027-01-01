@@ -350,3 +350,28 @@ def test_verify_accepts_rekors_canonical_hashed_form(tmp_path):
     ok, detail = rekor.verify_rekor_record(record, anchors,
                                            transport=transport)
     assert not ok and "hash does not match" in detail
+
+
+def test_default_transport_connection_failure_names_endpoint():
+    # Backlog 54: an offline Rekor call must name the endpoint and
+    # the likely cause, mirroring the TSA message shape.
+    import urllib.error
+    import urllib.request
+
+    from agenttrace import rekor as rekor_mod
+
+    def _boom(request, timeout=None):
+        raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+
+    orig = urllib.request.urlopen
+    urllib.request.urlopen = _boom
+    try:
+        try:
+            rekor_mod.fetch_log_info(base_url="https://rekor.example.test")
+            raise AssertionError("expected RekorError")
+        except rekor_mod.RekorError as e:
+            msg = str(e)
+    finally:
+        urllib.request.urlopen = orig
+    assert "https://rekor.example.test/api/v1/log" in msg
+    assert "firewall" in msg

@@ -157,8 +157,23 @@ def anchor_status(store_path: Path, anchors_path: Path | None) -> dict | None:
         required = anchor_mod.required_signers_from_env()
     except ValueError as exc:
         return {**info, "status": "error", "detail": str(exc)}
-    result = anchor_mod.verify_against_anchors(store_path, anchors_path, key,
-                                               require_key=required)
+    try:
+        result = anchor_mod.verify_against_anchors(store_path, anchors_path, key,
+                                                   require_key=required)
+    except ValueError as exc:
+        # A missing optional dependency (the `cryptography` package,
+        # needed only to check Ed25519 anchor signatures) must degrade
+        # the anchor pill to UNVERIFIABLE, never take down the whole
+        # read-only state payload (backlog 67).
+        if "cryptography" in str(exc):
+            return {**info, "status": "unverifiable",
+                    "detail": "anchors cannot be verified on this machine: "
+                              "the 'cryptography' package is missing — "
+                              "install it with: pip install cryptography "
+                              "(the record itself is unaffected)"}
+        return {**info, "status": "error", "detail": str(exc)}
+    except Exception as exc:  # unreadable inputs: report, don't crash
+        return {**info, "status": "error", "detail": str(exc)}
     if result.ok:
         status = "verified"
     elif result.state == "needs_key":

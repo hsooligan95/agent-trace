@@ -901,6 +901,7 @@ function updateChainPill(c, a){
     ap.title = a.detail || "";
     if (a.status === "verified"){ ap.className = "pill ok"; ap.innerHTML = "ANCHOR <b>SIGNED ✓</b> — " + a.anchored_events + " EVENTS"; }
     else if (a.status === "recorded"){ ap.className = "pill"; ap.textContent = "ANCHOR RECORDED — " + a.anchored_events + " EVENTS (UNVERIFIED)"; }
+    else if (a.status === "unverifiable"){ ap.className = "pill"; ap.textContent = "ANCHOR — UNVERIFIABLE (DEPENDENCY MISSING)"; }
     else if (a.status === "extended"){ ap.className = "pill"; ap.textContent = "ANCHOR — STORE EXTENDS ANCHORED HEAD (" + a.anchored_events + ")"; }
     else if (a.status === "failed"){ ap.className = "pill broken"; ap.textContent = "ANCHOR FAILED"; }
     else if (a.status === "none"){ ap.className = "pill"; ap.textContent = "ANCHOR — NONE RECORDED"; }
